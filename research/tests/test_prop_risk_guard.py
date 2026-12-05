@@ -10,7 +10,7 @@ D = dt.datetime
 
 # Most tests use simple round numbers ($1 per point, 1:20) so the arithmetic is
 # easy to check by hand; TestRealInstrument uses the measured NAS100.X values.
-TEST_BASE = {"VALUE_PER_POINT_PER_LOT": 1.0, "LEVERAGE": 20.0, "MAX_LOT": 5.0}
+TEST_BASE = {"VALUE_PER_POINT_PER_LOT": 1.0, "LEVERAGE": 20.0, "MAX_LOT": 5.0, "RISK_PER_TRADE_PCT": 0.5}
 
 
 def guard(**kw):
@@ -337,17 +337,17 @@ class TestWeekend:
 # ---------------------------------------------------------------- measured NAS100.X values
 class TestRealInstrument:
     def test_nas100_defaults(self):
-        g = PropRiskGuard()                      # bot defaults: $10/pt/lot, 1:20, max 0.30
+        g = PropRiskGuard()                      # bot defaults: $10/pt/lot, 1:20, max 0.30, 0.35% risk
         g.update(WED_SUMMER_UTC, 5000.0)
-        lots, _ = g.size_position(30000.0, 29948.0, 5000.0)  # 1.5 x ATR(14) ~ 52 pts
-        assert lots == pytest.approx(0.04)                    # $25 / (52 * $10) = 0.048
-        assert lots * 52 * 10 <= 25.0
+        lots, _ = g.size_position(30000.0, 29948.0, 5000.0)  # 52-pt stop
+        assert lots == pytest.approx(0.03)                    # $17.50 / (52 * $10) = 0.034
+        assert lots * 52 * 10 <= 17.5
         assert g.margin_used(lots, 30000.0) / 5000.0 < 0.30   # $600 margin = 12%
 
     def test_nas100_tight_stop_hits_margin_cap(self):
         # 1 lot @30000 = $300k notional = $15000 margin at 1:20 (GFT indices).
         # 30% of $5000 = $1500 -> 0.10 lots max, before MAX_LOT (0.30) applies.
-        g = PropRiskGuard()
+        g = PropRiskGuard({"RISK_PER_TRADE_PCT": 0.5})
         g.update(WED_SUMMER_UTC, 5000.0)
         lots, why = g.size_position(30000.0, 29980.0, 5000.0)  # 20 pts -> risk says 0.125
         assert lots == pytest.approx(0.10) and "margin" in why
