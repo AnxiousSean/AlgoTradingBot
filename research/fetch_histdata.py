@@ -63,7 +63,8 @@ def histdata_to_utc(t):
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "data", "histdata")
-PAGE = "https://www.histdata.com/download-free-forex-historical-data/?/ascii/1-minute-bar-quotes/nsxusd/{path}"
+PAGE = "https://www.histdata.com/download-free-forex-historical-data/?/ascii/1-minute-bar-quotes/{sym}/{path}"
+SYMBOL = "NSXUSD"
 GET = "https://www.histdata.com/get.php"
 
 
@@ -74,9 +75,9 @@ def download(period):
         datemonth = "{}{:02d}".format(y, int(m))
     else:
         y, datemonth = period, period
-    out = os.path.join(RAW, "NSXUSD_" + datemonth + ".zip")
+    out = os.path.join(RAW, SYMBOL + "_" + datemonth + ".zip")
     if not (os.path.exists(out) and os.path.getsize(out) > 1000):
-        page_url = PAGE.format(path=period)
+        page_url = PAGE.format(sym=SYMBOL.lower(), path=period)
         with urllib.request.urlopen(page_url, timeout=60) as r:
             html = r.read().decode("utf-8", "replace")
         m = re.search(r'name="tk" id="tk" value="([0-9a-f]+)"', html)
@@ -84,7 +85,7 @@ def download(period):
             raise RuntimeError("no download token on " + page_url)
         body = urllib.parse.urlencode({"tk": m.group(1), "date": y, "datemonth": datemonth,
                                        "platform": "ASCII", "timeframe": "M1",
-                                       "fxpair": "NSXUSD"}).encode()
+                                       "fxpair": SYMBOL}).encode()
         req = urllib.request.Request(GET, data=body, headers={"Referer": page_url})
         with urllib.request.urlopen(req, timeout=120) as r:
             data = r.read()
@@ -116,7 +117,10 @@ def main():
     ap.add_argument("--start-year", type=int, default=2024)
     ap.add_argument("--end", default="2026-11", help="last month YYYY-MM (current year by month)")
     ap.add_argument("--out", default=os.path.join(HERE, "data", "NAS100_1m.csv"))
+    ap.add_argument("--symbol", default="NSXUSD", help="HistData symbol, e.g. NSXUSD (NAS100), SPXUSD (S&P 500)")
     a = ap.parse_args()
+    global SYMBOL
+    SYMBOL = a.symbol
     os.makedirs(RAW, exist_ok=True)
     end_y, end_m = [int(x) for x in a.end.split("-")]
     periods = [str(y) for y in range(a.start_year, end_y)]
