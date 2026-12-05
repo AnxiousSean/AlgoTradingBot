@@ -30,8 +30,8 @@ def check_rules(strat, label, max_per_day=3):
         assert t_out <= 16 * 60, (label, r)                           # flat by session end
         assert not (ny_in.weekday() == 4 and t_in >= 14 * 60), r      # Friday last 3h
         assert r["lots"] <= 0.30 + 1e-9
-        risk = abs(r["entry"] - r["stop"]) * r["lots"] * 10.0
-        assert risk <= 25.0 * 1.05 + 1e-9, (label, r)                 # 0.5% of 5000 (+gap at fill)
+        risk = abs(r["entry"] - r.get("initial_stop", r["stop"])) * r["lots"] * 10.0
+        assert risk <= strat.cfg["RISK_PER_TRADE_PCT"] * 50.0 * 1.05 + 1e-9, (label, r)   # % of 5000 (+gap at fill)
         per_day[r["day"]] = per_day.get(r["day"], 0) + 1
     assert max(per_day.values()) <= max_per_day
     assert g.worst_day_pct > -4.0
@@ -191,3 +191,40 @@ def test_studio_params_override_settings():
     strat = run_bot(resample(one, 5), 5, {"STRATEGY": "ORB", "RISK_PER_TRADE_PCT": 0.2, "PAUSE_DAYS": 3})
     assert strat.cfg["RISK_PER_TRADE_PCT"] == 0.2 and strat.cfg["PAUSE_DAYS"] == 3
     assert strat.guard.s["RISK_PER_TRADE_PCT"] == 0.2
+
+
+@pytest.fixture(scope="module")
+def bars1_long():
+    return synthetic_bars(days=45, seed=8, minutes=1)
+
+
+def test_noise_5m(bars1_long):
+    strat = run_bot(resample(bars1_long, 5), 5, {"STRATEGY": "NOISE"}, exec_df=bars1_long)
+    recs = strat.trade_records
+    if recs:                                   # synthetic data may or may not leave the noise area
+        check_rules(strat, "NOISE")
+        for r in recs:
+            m = r["entry_time_ny"].minute
+            assert m in (0, 1, 30, 31), r      # decisions only at :00 / :30 (fill on the next 1m bar)
+            assert r["reason"] in {"STOP", "NOISE_EXIT", "SESSION_END", "DAILY_STOP", "TOTAL_STOP",
+                                   "TARGET_LOCK", "NEWS_FLATTEN", "WEEKEND", "STOP_IN_FILL_BAR"}
+
+
+def test_noise_bands_need_history(bars1_long):
+    # no trades before NOISE_LOOKBACK_DAYS full sessions exist
+    strat = run_bot(resample(bars1_long, 5), 5, {"STRATEGY": "NOISE", "NOISE_LOOKBACK_DAYS": 40},
+                    exec_df=bars1_long)
+    days = sorted(set(r["entry_time_ny"].date() for r in strat.trade_records))
+    first = sorted(set(t.date() for t in bars1_long.index))
+    assert not days or days[0] > first[35]
+
+
+def test_vwapmr_1m(bars1):
+    strat = run_bot(bars1, 1, {"STRATEGY": "VWAPMR"})
+    recs = check_rules(strat, "VWAPMR", max_per_day=10)
+    for r in recs:
+        assert r["reason"] in {"STOP", "TARGET", "TARGET_PASSED", "TIME_STOP", "SESSION_END",
+                               "DAILY_STOP", "TOTAL_STOP", "TARGET_LOCK", "NEWS_FLATTEN", "WEEKEND"}
+        if r["reason"] == "TIME_STOP":
+            assert r["held_min"] <= 30 + 2
+        assert abs(r["entry"] - r["initial_stop"]) * r["lots"] * 10.0 <= 12.5 * 1.05 + 1e-9

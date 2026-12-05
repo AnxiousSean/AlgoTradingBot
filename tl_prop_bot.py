@@ -32,7 +32,8 @@ import backtrader as bt
 # =============================================================================
 SETTINGS = dict(
     # ---- which strategy -----------------------------------------------------
-    STRATEGY="ORB",                  # "RSI2" (15m/1H), "ORB" (5m), "SR" (15m/1H) or "SCALP" (1m)
+    STRATEGY="ORB",                  # "RSI2" (15m/1H), "ORB" (5m), "SR" (15m/1H), "SCALP" (1m),
+                                     # "NOISE" (5m or 1m) or "VWAPMR" (1m)
 
     # ---- account -----------------------------------------------------------
     INITIAL_BALANCE=5000.0,          # starting balance of the evaluation
@@ -136,6 +137,38 @@ SETTINGS = dict(
     SCALP_TARGET_R=1.0,              # take profit at 1R (placed after the 2-minute hold)
     SCALP_MAX_HOLD_MIN=15,           # close after 15 minutes if neither stop nor target hit
     SCALP_COOLDOWN_MIN=5,            # wait this long after an exit before a new entry
+
+    # ---- Strategy E: NOISE - intraday momentum out of the "noise area" -----
+    # After Zarattini, Aziz & Barbon (2024), "Beat the Market: An Effective
+    # Intraday Momentum Strategy". For each time of day, the noise area is the
+    # average absolute move from the day's open at that time over the last
+    # NOISE_LOOKBACK_DAYS days, placed around the open (widened by an overnight
+    # gap). Every NOISE_CHECK_MIN minutes: go long if price closes above the
+    # upper band and above VWAP, short if below the lower band and below VWAP.
+    # The stop trails at max(upper band, VWAP) for longs (min(...) for shorts),
+    # tightened at each check; everything is closed at the session end.
+    NOISE_LOOKBACK_DAYS=14,
+    NOISE_BAND_MULT=1.0,             # band width multiplier
+    NOISE_CHECK_MIN=30,              # decisions only at :00 and :30 (as in the paper)
+    NOISE_MIN_STOP_PCT=0.10,         # initial stop at least 0.10% of price away (~30 pts)
+    NOISE_TRAIL=True,                # False = keep the first stop, exit at session end
+                                     # (always False with RANDOM_DIRECTION, for a fair baseline)
+
+    # ---- Strategy F: VWAPMR - VWAP band mean-reversion scalp (1m chart) -----
+    # Price stretches beyond VWAP +- VWAPMR_BAND_SD standard deviations, then a
+    # bar closes back inside the band in the reversal direction: trade back
+    # toward VWAP. Stop beyond the stretch, target = VWAP (only if >= MIN_RR),
+    # short time limit. VWAP here is the session's average typical price
+    # (equal weight per bar), because CFD data has no real volume.
+    VWAPMR_RISK_PCT=0.25,            # risk per trade, % of initial balance
+    VWAPMR_MAX_ENTRIES_PER_DAY=10,
+    VWAPMR_BAND_SD=2.0,
+    VWAPMR_MIN_SESSION_BARS=15,      # bars since the open before bands are trusted
+    VWAPMR_STOP_ATR=0.25,            # stop = stretch extreme -/+ 0.25 x ATR(14)
+    VWAPMR_MIN_STOP_PCT=0.03,
+    VWAPMR_MIN_RR=1.0,               # skip unless VWAP is at least 1R away
+    VWAPMR_MAX_HOLD_MIN=30,
+    VWAPMR_COOLDOWN_MIN=5,
 
     # ---- time --------------------------------------------------------------
     BAR_TIMESTAMP="close",           # Studio stamps each bar at its CLOSE (measured)
@@ -705,10 +738,27 @@ class TLPropBot(bt.Strategy):
         cfg["NEWS_BLOCK_AFTER_MIN"] = p.NEWS_BLOCK_AFTER_MIN
         cfg["NEWS_NO_CLOSE_WINDOW_MIN"] = p.NEWS_NO_CLOSE_WINDOW_MIN
         cfg["NEWS_FLATTEN_BEFORE_MIN"] = p.NEWS_FLATTEN_BEFORE_MIN
+        cfg["NOISE_LOOKBACK_DAYS"] = p.NOISE_LOOKBACK_DAYS
+        cfg["NOISE_BAND_MULT"] = p.NOISE_BAND_MULT
+        cfg["NOISE_CHECK_MIN"] = p.NOISE_CHECK_MIN
+        cfg["NOISE_MIN_STOP_PCT"] = p.NOISE_MIN_STOP_PCT
+        cfg["NOISE_TRAIL"] = p.NOISE_TRAIL
+        cfg["VWAPMR_RISK_PCT"] = p.VWAPMR_RISK_PCT
+        cfg["VWAPMR_MAX_ENTRIES_PER_DAY"] = p.VWAPMR_MAX_ENTRIES_PER_DAY
+        cfg["VWAPMR_BAND_SD"] = p.VWAPMR_BAND_SD
+        cfg["VWAPMR_MIN_SESSION_BARS"] = p.VWAPMR_MIN_SESSION_BARS
+        cfg["VWAPMR_STOP_ATR"] = p.VWAPMR_STOP_ATR
+        cfg["VWAPMR_MIN_STOP_PCT"] = p.VWAPMR_MIN_STOP_PCT
+        cfg["VWAPMR_MIN_RR"] = p.VWAPMR_MIN_RR
+        cfg["VWAPMR_MAX_HOLD_MIN"] = p.VWAPMR_MAX_HOLD_MIN
+        cfg["VWAPMR_COOLDOWN_MIN"] = p.VWAPMR_COOLDOWN_MIN
         self.mode = str(cfg["STRATEGY"]).upper()
         if self.mode == "SCALP":
             cfg["RISK_PER_TRADE_PCT"] = cfg["SCALP_RISK_PCT"]
             cfg["MAX_ENTRIES_PER_DAY"] = cfg["SCALP_MAX_ENTRIES_PER_DAY"]
+        elif self.mode == "VWAPMR":
+            cfg["RISK_PER_TRADE_PCT"] = cfg["VWAPMR_RISK_PCT"]
+            cfg["MAX_ENTRIES_PER_DAY"] = cfg["VWAPMR_MAX_ENTRIES_PER_DAY"]
         self.cfg = cfg
         self.guard = PropRiskGuard(cfg, log=self.log)
         self.tick = float(cfg["TICK_SIZE"])
@@ -771,8 +821,28 @@ class TLPropBot(bt.Strategy):
             if self.bar_minutes > 5:
                 self.log("CONFIG WARNING: SCALP is designed for 1-minute bars; data has "
                          + str(self.bar_minutes))
+        elif self.mode == "NOISE":
+            self.coin = SeededCoin(cfg["RANDOM_SEED"])
+            self.noise_hist = []          # list of {minute of session: abs move from open}
+            if int(cfg["NOISE_CHECK_MIN"]) % self.bar_minutes:
+                self.log("CONFIG ERROR: NOISE_CHECK_MIN must be a multiple of the bar size")
+        elif self.mode == "VWAPMR":
+            self.atr = bt.indicators.ATR(self.data, period=int(cfg["ATR_PERIOD"]))
+            self.coin = SeededCoin(cfg["RANDOM_SEED"])
+            if self.bar_minutes > 5:
+                self.log("CONFIG WARNING: VWAPMR is designed for 1-minute bars; data has "
+                         + str(self.bar_minutes))
         else:
-            self.log("CONFIG ERROR: STRATEGY must be RSI2, ORB, SR or SCALP, got " + self.mode)
+            self.log("CONFIG ERROR: STRATEGY must be RSI2, ORB, SR, SCALP, NOISE or VWAPMR, got " + self.mode)
+        # session VWAP state (NOISE, VWAPMR)
+        self.sess_date = None
+        self.sess_open = None
+        self.sess_n = 0
+        self.sess_sum = 0.0
+        self.sess_sumsq = 0.0
+        self.sess_moves = {}
+        self.sess_last_close = None
+        self.prev_sess_close = None
 
         # order / trade state
         self.entry_order = None
@@ -828,6 +898,8 @@ class TLPropBot(bt.Strategy):
             self.orb_update_bar()
         elif self.mode == "SR":
             self.sr_update_bar()
+        if self.mode in ("NOISE", "VWAPMR"):
+            self.session_update_bar()
 
         if self.close_order is not None:
             return                                  # waiting for an exit to fill
@@ -848,6 +920,10 @@ class TLPropBot(bt.Strategy):
                 self.sr_entry()
             elif self.mode == "SCALP":
                 self.scalp_entry()
+            elif self.mode == "NOISE":
+                self.noise_entry()
+            elif self.mode == "VWAPMR":
+                self.vwapmr_entry()
 
     def track_day(self, equity):
         d = self.guard.day
@@ -1009,6 +1085,175 @@ class TLPropBot(bt.Strategy):
             label = "SR RANDOM"
         self.submit_entry(direction, None, stop, c, label, target=target)
 
+    # ------------------------------------------------------------ session VWAP / noise area
+    def session_update_bar(self):
+        # Bars inside the cash session only. m = minutes from the open to this bar's end.
+        m = self.minutes_now() - self.session_start
+        d = self.data
+        if self.ny_now.weekday() >= 5 or m <= 0 or m > self.session_end - self.session_start:
+            return
+        today = self.ny_now.date()
+        if today != self.sess_date:
+            if self.sess_date is not None and self.sess_n > 0:
+                self.prev_sess_close = self.sess_last_close
+                if self.mode == "NOISE":
+                    self.noise_hist.append(self.sess_moves)
+                    self.noise_hist = self.noise_hist[-int(self.cfg["NOISE_LOOKBACK_DAYS"]):]
+            self.sess_date = today
+            self.sess_open = d.open[0] if m <= self.bar_minutes else None
+            self.sess_n = 0
+            self.sess_sum = 0.0
+            self.sess_sumsq = 0.0
+            self.sess_moves = {}
+        if self.sess_open is None:
+            return                     # joined mid-session: wait for the next day
+        tp = (d.high[0] + d.low[0] + d.close[0]) / 3.0
+        self.sess_n += 1
+        self.sess_sum += tp
+        self.sess_sumsq += tp * tp
+        self.sess_last_close = d.close[0]
+        self.sess_moves[m] = abs(d.close[0] / self.sess_open - 1.0)
+
+    def session_vwap(self):
+        if self.sess_open is None or self.sess_n == 0 or self.sess_date != self.ny_now.date():
+            return None, None
+        mean = self.sess_sum / self.sess_n
+        var = max(0.0, self.sess_sumsq / self.sess_n - mean * mean)
+        return mean, math.sqrt(var)
+
+    def noise_bands(self):
+        # (upper, lower) for the current minute of the session, or None.
+        m = self.minutes_now() - self.session_start
+        need = int(self.cfg["NOISE_LOOKBACK_DAYS"])
+        if self.sess_open is None or self.prev_sess_close is None or len(self.noise_hist) < need:
+            return None
+        vals = [h[m] for h in self.noise_hist if m in h]
+        if len(vals) < need:
+            return None
+        sigma = self.cfg["NOISE_BAND_MULT"] * sum(vals) / len(vals)
+        upper = max(self.sess_open, self.prev_sess_close) * (1.0 + sigma)
+        lower = min(self.sess_open, self.prev_sess_close) * (1.0 - sigma)
+        return upper, lower
+
+    def noise_trailing(self):
+        return bool(self.cfg["NOISE_TRAIL"]) and not self.cfg["RANDOM_DIRECTION"]
+
+    def noise_check_time(self):
+        m = self.minutes_now() - self.session_start
+        return m > 0 and m % int(self.cfg["NOISE_CHECK_MIN"]) == 0
+
+    def noise_trail_level(self, direction):
+        bands = self.noise_bands()
+        vwap, sd = self.session_vwap()
+        if bands is None or vwap is None:
+            return None
+        return max(bands[0], vwap) if direction > 0 else min(bands[1], vwap)
+
+    def noise_entry(self):
+        if not self.in_entry_window() or not self.noise_check_time():
+            return
+        ok, why = self.guard.can_open(self.now, 0)
+        if not ok:
+            return
+        bands = self.noise_bands()
+        vwap, sd = self.session_vwap()
+        if bands is None or vwap is None:
+            return
+        upper, lower = bands
+        c = self.data.close[0]
+        direction = 0
+        if c > upper and c > vwap:
+            direction = 1
+        elif c < lower and c < vwap:
+            direction = -1
+        if direction == 0:
+            return
+        min_dist = c * self.cfg["NOISE_MIN_STOP_PCT"] / 100.0
+        level = max(upper, vwap) if direction > 0 else min(lower, vwap)
+        dist = max(abs(c - level), min_dist)
+        label = "NOISE"
+        if self.cfg["RANDOM_DIRECTION"]:
+            direction = self.coin.flip()
+            label = "NOISE RANDOM"
+        if direction > 0:
+            stop = round_to_tick(c - dist, self.tick, "down")
+        else:
+            stop = round_to_tick(c + dist, self.tick, "up")
+        self.submit_entry(direction, None, stop, c, label)
+
+    def noise_trail(self, t):
+        # At each check time, move the stop to the trailing level if that is tighter.
+        if not t["filled"] or not self.noise_check_time() or not self.noise_trailing():
+            return
+        level = self.noise_trail_level(t["direction"])
+        if level is None:
+            return
+        c = self.data.close[0]
+        if t["direction"] > 0:
+            new = round_to_tick(level, self.tick, "down")
+            if new <= t["stop"] or new >= c:
+                return
+        else:
+            new = round_to_tick(level, self.tick, "up")
+            if new >= t["stop"] or new <= c:
+                return
+        if self.stop_order is not None and self.stop_order.alive():
+            self.cancel(self.stop_order)
+        if t["direction"] > 0:
+            self.stop_order = self.sell(data=self.exec_data, size=t["lots"], exectype=bt.Order.Stop, price=new)
+        else:
+            self.stop_order = self.buy(data=self.exec_data, size=t["lots"], exectype=bt.Order.Stop, price=new)
+        self.log("TRAIL stop {:.2f} -> {:.2f}".format(t["stop"], new))
+        t["stop"] = new
+
+    def vwapmr_entry(self):
+        if not self.in_entry_window():
+            return
+        if self.last_exit_time is not None:
+            if (self.now - self.last_exit_time).total_seconds() < 60 * self.cfg["VWAPMR_COOLDOWN_MIN"]:
+                return
+        if self.sess_n < int(self.cfg["VWAPMR_MIN_SESSION_BARS"]) or len(self.data) < 2:
+            return
+        ok, why = self.guard.can_open(self.now, 0)
+        if not ok:
+            return
+        vwap, sd = self.session_vwap()
+        atr = self.atr[0]
+        if vwap is None or sd <= 0 or atr <= 0:
+            return
+        d = self.data
+        k = self.cfg["VWAPMR_BAND_SD"]
+        lo_band, hi_band = vwap - k * sd, vwap + k * sd
+        o, h, lo, c = d.open[0], d.high[0], d.low[0], d.close[0]
+        direction = 0
+        if min(d.low[-1], lo) < lo_band and c > lo_band and c > o and c < vwap:
+            direction = 1
+            extreme = min(d.low[-1], lo)
+        elif max(d.high[-1], h) > hi_band and c < hi_band and c < o and c > vwap:
+            direction = -1
+            extreme = max(d.high[-1], h)
+        if direction == 0:
+            return
+        min_dist = c * self.cfg["VWAPMR_MIN_STOP_PCT"] / 100.0
+        if direction > 0:
+            risk = max(c - (extreme - self.cfg["VWAPMR_STOP_ATR"] * atr), min_dist)
+        else:
+            risk = max((extreme + self.cfg["VWAPMR_STOP_ATR"] * atr) - c, min_dist)
+        reward = abs(vwap - c)
+        if reward < self.cfg["VWAPMR_MIN_RR"] * risk:
+            return
+        label = "VWAPMR"
+        if self.cfg["RANDOM_DIRECTION"]:
+            direction = self.coin.flip()
+            label = "VWAPMR RANDOM"
+        if direction > 0:
+            stop = round_to_tick(c - risk, self.tick, "down")
+            target = c + reward
+        else:
+            stop = round_to_tick(c + risk, self.tick, "up")
+            target = c - reward
+        self.submit_entry(direction, None, stop, c, label, target=target)
+
     def scalp_entry(self):
         if not self.in_entry_window():
             return
@@ -1131,7 +1376,8 @@ class TLPropBot(bt.Strategy):
             orders = self.sell_bracket(**kw)
         self.entry_order = orders[0]
         self.stop_order = orders[1]
-        self.trade_info = {"direction": direction, "lots": lots, "stop": stop, "planned": planned_entry,
+        self.trade_info = {"direction": direction, "lots": lots, "stop": stop, "initial_stop": stop,
+                           "planned": planned_entry,
                            "label": label, "filled": False, "bars": 0, "exit_reason": None,
                            "fill_price": None, "fill_time": None, "target_placed": False,
                            "target_price": target,
@@ -1156,6 +1402,8 @@ class TLPropBot(bt.Strategy):
         if reason is None:
             reason = self.exit_signal(t)
         if reason is None:
+            if self.mode == "NOISE":
+                self.noise_trail(t)
             self.maybe_place_target(t)
             return
         forced = reason in PropRiskGuard.FORCED_REASONS
@@ -1170,9 +1418,18 @@ class TLPropBot(bt.Strategy):
     def exit_signal(self, t):
         if self.session_exit_due():
             return "SESSION_END"
-        if self.mode == "SCALP":
-            if t["filled"] and self.guard.held_seconds(self.now) >= 60 * self.cfg["SCALP_MAX_HOLD_MIN"]:
+        if self.mode in ("SCALP", "VWAPMR"):
+            hold = self.cfg["SCALP_MAX_HOLD_MIN"] if self.mode == "SCALP" else self.cfg["VWAPMR_MAX_HOLD_MIN"]
+            if t["filled"] and self.guard.held_seconds(self.now) >= 60 * hold:
                 return "TIME_STOP"
+            return None
+        if self.mode == "NOISE":
+            # the paper's exit: at a check time, close back inside max(upper band, VWAP)
+            if t["filled"] and self.noise_check_time() and self.noise_trailing():
+                level = self.noise_trail_level(t["direction"])
+                c = self.data.close[0]
+                if level is not None and ((t["direction"] > 0 and c < level) or (t["direction"] < 0 and c > level)):
+                    return "NOISE_EXIT"
             return None
         if self.mode != "RSI2":
             return None
@@ -1293,7 +1550,8 @@ class TLPropBot(bt.Strategy):
             "direction": t.get("direction"),
             "lots": t.get("lots"),
             "entry": t.get("fill_price"),
-            "stop": t.get("stop"),
+            "stop": t.get("stop"),                  # last stop (may have trailed)
+            "initial_stop": t.get("initial_stop"),
             "pnl": pnl,
             "r": r,
             "reason": t.get("exit_reason") or "UNKNOWN",
