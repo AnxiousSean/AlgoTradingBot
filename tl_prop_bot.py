@@ -1,31 +1,30 @@
-# -*- coding: utf-8 -*-
-"""
-TL PROP BOT - TradeLocker Studio bot for a Goat Funded Trader 2-Step evaluation
-==============================================================================
-
-STATUS: Stage 3. Settings, PropRiskGuard and four strategies (RSI2, ORB, SR, SCALP).
-Not yet validated: see research/ reports before trading it anywhere.
-
-HOW TO USE IN STUDIO
-    Copy this whole file from a plain-text editor (Notepad/TextEdit) into an
-    EMPTY Studio editor. The last line must be the "END OF FILE" comment.
-    Choose the strategy with STRATEGY below (or in Studio's parameter inputs).
-
-HOW THE FILE IS ORGANISED
-    1. SETTINGS       - the only part you normally edit
-    2. Time helpers   - converts the data's clock to New York time
-    3. PropRiskGuard  - enforces every prop-firm rule BEFORE and DURING trades
-    4. Small helpers (tick rounding, percentile, daily ATR, seeded coin)
-    5. TLPropBot      - the Backtrader strategy Studio runs
-
-Everything is plain Python plus backtrader, so you can show the source to the
-firm. It has no martingale, grid, recovery, averaging down, hedging or HFT,
-and it never raises lot size after a loss.
-"""
 import math
 import datetime as dtm
 
 import backtrader as bt
+
+#
+# TL PROP BOT - TradeLocker Studio bot for a Goat Funded Trader 2-Step evaluation
+# ==============================================================================
+#
+# STATUS: Stage 3. Settings, PropRiskGuard and four strategies (RSI2, ORB, SR, SCALP).
+# Not yet validated: see research/ reports before trading it anywhere.
+#
+# HOW TO USE IN STUDIO
+#     Copy this whole file from a plain-text editor (Notepad/TextEdit) into an
+#     EMPTY Studio editor. The last line must be the "END OF FILE" comment.
+#     Choose the strategy with STRATEGY below (or in Studio's parameter inputs).
+#
+# HOW THE FILE IS ORGANISED
+#     1. SETTINGS       - the only part you normally edit
+#     2. Time helpers   - converts the data's clock to New York time
+#     3. PropRiskGuard  - enforces every prop-firm rule BEFORE and DURING trades
+#     4. Small helpers (tick rounding, percentile, daily ATR, seeded coin)
+#     5. TLPropBot      - the Backtrader strategy Studio runs
+#
+# Everything is plain Python plus backtrader, so you can show the source to the
+# firm. It has no martingale, grid, recovery, averaging down, hedging or HFT,
+# and it never raises lot size after a loss.
 
 
 # =============================================================================
@@ -176,7 +175,7 @@ def nth_sunday(year, month, n):
 
 
 def ny_offset_hours(utc_dt):
-    """New York's offset from UTC (-4 summer, -5 winter), US rules since 2007."""
+    # New York's offset from UTC (-4 summer, -5 winter), US rules since 2007.
     y = utc_dt.year
     dst_start = dtm.datetime.combine(nth_sunday(y, 3, 2), dtm.time(7, 0))   # 2:00 EST
     dst_end = dtm.datetime.combine(nth_sunday(y, 11, 1), dtm.time(6, 0))    # 2:00 EDT
@@ -188,7 +187,7 @@ def utc_to_ny(utc_dt):
 
 
 def to_utc(dt, data_tz):
-    """Convert a bar timestamp in the data's clock to naive UTC."""
+    # Convert a bar timestamp in the data's clock to naive UTC.
     if dt.tzinfo is not None:
         off = dt.utcoffset() or dtm.timedelta(0)
         return (dt - off).replace(tzinfo=None)
@@ -206,8 +205,8 @@ def parse_hhmm(s):
 
 
 def trading_day_of(ny_dt):
-    """The firm's trading day: it starts at 17:00 New York, so 17:00 Monday
-    already belongs to Tuesday."""
+    # The firm's trading day: it starts at 17:00 New York, so 17:00 Monday
+    # already belongs to Tuesday.
     return (ny_dt + dtm.timedelta(hours=7)).date()
 
 
@@ -219,17 +218,16 @@ def quiet_log(msg):
 # 3. PROP RISK GUARD
 # =============================================================================
 class PropRiskGuard(object):
-    """Keeps the account inside the prop-firm rules.
-
-    The strategy calls it like this:
-        guard.update(now, equity, balance, has_position)  -> flatten reason or None
-        guard.can_open(now, open_positions)               -> (True/False, reason)
-        guard.size_position(entry, stop, equity)          -> (lots, explanation)
-        guard.register_entry(now, direction, lots, entry, stop)
-        guard.exit_allowed(now, forced)                   -> (True/False, reason)
-        guard.register_exit(now, pnl)                     -> R multiple
-    `now` is the bar timestamp in the data's own clock (see DATA_TIMEZONE).
-    """
+    # Keeps the account inside the prop-firm rules.
+    #
+    # The strategy calls it like this:
+    #     guard.update(now, equity, balance, has_position)  -> flatten reason or None
+    #     guard.can_open(now, open_positions)               -> (True/False, reason)
+    #     guard.size_position(entry, stop, equity)          -> (lots, explanation)
+    #     guard.register_entry(now, direction, lots, entry, stop)
+    #     guard.exit_allowed(now, forced)                   -> (True/False, reason)
+    #     guard.register_exit(now, pnl)                     -> R multiple
+    # `now` is the bar timestamp in the data's own clock (see DATA_TIMEZONE).
 
     FORCED_REASONS = ("TOTAL_STOP", "DAILY_STOP")   # may close before min hold time
 
@@ -272,8 +270,8 @@ class PropRiskGuard(object):
         return utc_to_ny(to_utc(now, self.s["DATA_TIMEZONE"]))
 
     def day_loss_allowed(self, pct):
-        """Money the day may lose. Uses the SMALLER of initial balance and
-        start-of-day reference, so it is never looser than either rule."""
+        # Money the day may lose. Uses the SMALLER of initial balance and
+        # start-of-day reference, so it is never looser than either rule.
         return pct / 100.0 * min(self.initial, self.day_start_ref)
 
     @property
@@ -289,8 +287,8 @@ class PropRiskGuard(object):
 
     # ------------------------------------------------------- per-bar update
     def update(self, now, equity, balance=None, has_position=False):
-        """Call on every bar. Returns a reason string if open trades must be
-        closed now, otherwise None."""
+        # Call on every bar. Returns a reason string if open trades must be
+        # closed now, otherwise None.
         balance = equity if balance is None else balance
         self.last_equity = equity
         ny = self.ny(now)
@@ -394,7 +392,7 @@ class PropRiskGuard(object):
 
     # ------------------------------------------------------------ entries
     def can_open(self, now, open_positions=0):
-        """(True, "OK") or (False, reason)."""
+        # (True, "OK") or (False, reason).
         if self.total_halted:
             return False, "TOTAL_STOP"
         if self.target_locked:
@@ -427,10 +425,10 @@ class PropRiskGuard(object):
         return round(n * step, decimals + 2)
 
     def size_position(self, entry, stop, equity):
-        """Lots for a trade, or 0 with the reason. Never more than:
-        - fixed risk (RISK_PER_TRADE_PCT of INITIAL balance),
-        - what fits before the daily and total internal stops,
-        - the margin cap, MAX_LOT, and (after a loss) the previous lot size."""
+        # Lots for a trade, or 0 with the reason. Never more than:
+        # - fixed risk (RISK_PER_TRADE_PCT of INITIAL balance),
+        # - what fits before the daily and total internal stops,
+        # - the margin cap, MAX_LOT, and (after a loss) the previous lot size.
         s = self.s
         dist = abs(float(entry) - float(stop))
         vpp = float(s["VALUE_PER_POINT_PER_LOT"])
@@ -476,9 +474,9 @@ class PropRiskGuard(object):
         return (to_utc(now, self.s["DATA_TIMEZONE"]) - self.open_trade["time"]).total_seconds()
 
     def exit_allowed(self, now, forced=False):
-        """Voluntary exits wait for the minimum hold time and avoid the news
-        window. Forced exits (daily/total stop) are always allowed: a losing
-        trade closed early does not lose any profit."""
+        # Voluntary exits wait for the minimum hold time and avoid the news
+        # window. Forced exits (daily/total stop) are always allowed: a losing
+        # trade closed early does not lose any profit.
         if forced:
             return True, "FORCED"
         held = self.held_seconds(now)
@@ -491,7 +489,7 @@ class PropRiskGuard(object):
         return True, "OK"
 
     def register_exit(self, now, pnl):
-        """Returns the R multiple of the closed trade."""
+        # Returns the R multiple of the closed trade.
         r = None
         if self.open_trade and self.open_trade["risk"] > 0:
             r = pnl / self.open_trade["risk"]
@@ -531,7 +529,7 @@ def tick_decimals(tick):
 
 
 def round_to_tick(price, tick, mode):
-    """mode "down", "up" or "nearest". Returns a clean multiple of the tick."""
+    # mode "down", "up" or "nearest". Returns a clean multiple of the tick.
     n = round(price / tick, 6)
     if mode == "up":
         k = math.ceil(n)
@@ -543,7 +541,7 @@ def round_to_tick(price, tick, mode):
 
 
 def percentile(values, pct):
-    """Linear-interpolation percentile (same as numpy's default)."""
+    # Linear-interpolation percentile (same as numpy's default).
     v = sorted(values)
     if not v:
         return None
@@ -558,8 +556,8 @@ def minutes_of(t):
 
 
 class SeededCoin(object):
-    """Tiny deterministic random generator (linear congruential), so the
-    RANDOM_DIRECTION test is repeatable and needs no extra imports."""
+    # Tiny deterministic random generator (linear congruential), so the
+    # RANDOM_DIRECTION test is repeatable and needs no extra imports.
 
     def __init__(self, seed):
         self.state = int(seed) % 2147483648
@@ -570,8 +568,8 @@ class SeededCoin(object):
 
 
 class DailyATR(object):
-    """ATR over completed firm trading days (17:00 NY to 17:00 NY), built from
-    the intraday bars. Simple average of the last N true ranges."""
+    # ATR over completed firm trading days (17:00 NY to 17:00 NY), built from
+    # the intraday bars. Simple average of the last N true ranges.
 
     def __init__(self, period):
         self.period = int(period)
@@ -714,7 +712,7 @@ class TLPropBot(bt.Strategy):
 
     # ------------------------------------------------------------ time
     def bar_end(self):
-        """Bar END time in the data's clock, rounded to the minute."""
+        # Bar END time in the data's clock, rounded to the minute.
         dt = self.data.datetime.datetime(0)
         dt = (dt + dtm.timedelta(seconds=30)).replace(second=0, microsecond=0)
         if self.cfg["BAR_TIMESTAMP"] == "open":
@@ -722,7 +720,7 @@ class TLPropBot(bt.Strategy):
         return dt
 
     def exec_bar_end(self):
-        """Bar END time of the feed orders execute on (same as bar_end in Studio)."""
+        # Bar END time of the feed orders execute on (same as bar_end in Studio).
         dt = self.exec_data.datetime.datetime(0)
         dt = (dt + dtm.timedelta(seconds=30)).replace(second=0, microsecond=0)
         if self.cfg["BAR_TIMESTAMP"] == "open":
@@ -823,7 +821,7 @@ class TLPropBot(bt.Strategy):
         self.submit_entry(direction, None, stop, c, "RSI2 rsi=" + str(round(self.rsi[0], 1)))
 
     def sr_update_bar(self):
-        """Track swing levels and the previous day's high/low."""
+        # Track swing levels and the previous day's high/low.
         d = self.data
         day = self.guard.day
         if day != self.sr_day:
@@ -1030,7 +1028,7 @@ class TLPropBot(bt.Strategy):
         self.submit_entry(direction, entry, stop, entry, "ORB" + (" RANDOM" if self.cfg["RANDOM_DIRECTION"] else ""))
 
     def submit_entry(self, direction, entry_price, stop, planned_entry, label, target=None):
-        """Entry + hard stop as one bracket. entry_price None = market order."""
+        # Entry + hard stop as one bracket. entry_price None = market order.
         equity = self.broker.getvalue()
         lots, why = self.guard.size_position(planned_entry, stop, equity)
         if lots <= 0:
@@ -1058,7 +1056,7 @@ class TLPropBot(bt.Strategy):
             "market" if entry_price is None else entry_price, stop, why))
 
     def manage_pending_entry(self):
-        """ORB stop-entry orders: cancel when the window closes or the guard says no."""
+        # ORB stop-entry orders: cancel when the window closes or the guard says no.
         ok, why = self.guard.can_open(self.now, 0)
         m = self.minutes_now()
         if not ok or m > self.last_entry or self.session_exit_due():
@@ -1109,8 +1107,8 @@ class TLPropBot(bt.Strategy):
         return None
 
     def maybe_place_target(self, t):
-        """Profit target (ORB R target or SR level): placed only after the
-        minimum hold time, so a fast profit can never be closed inside 2 minutes."""
+        # Profit target (ORB R target or SR level): placed only after the
+        # minimum hold time, so a fast profit can never be closed inside 2 minutes.
         if t["target_placed"] or not t["filled"]:
             return
         r = self.cfg["SCALP_TARGET_R"] if self.mode == "SCALP" else self.cfg["ORB_TARGET_R"]
