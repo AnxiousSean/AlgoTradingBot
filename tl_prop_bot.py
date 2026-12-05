@@ -60,6 +60,9 @@ SETTINGS = dict(
     PAUSE_DAYS=1,                    # ... and for this many more trading days
 
     # ---- instrument (read these from TradeLocker's instrument specs) ------
+    # INSTRUMENT_PRESET="BTCUSD" replaces the instrument values below (and
+    # MARKET_HOURS) with the BTCUSD ones further down; "" = use the values below.
+    INSTRUMENT_PRESET="",
     # Defaults below were MEASURED in Studio on NAS100.X (probe, 2026-11-26).
     SYMBOL="NAS100.X",               # instrument name exactly as in TradeLocker
     VALUE_PER_POINT_PER_LOT=10.0,    # $ per 1.0 index point per 1 lot (0.01 lot = $0.10/pt)
@@ -70,6 +73,15 @@ SETTINGS = dict(
     LEVERAGE=20.0,                   # GFT indices leverage 1:20 (Studio backtest reports 1:50).
                                      # Use the LOWER of this and your GFT account leverage.
     MARGIN_CAP_PCT=30.0,             # margin used must stay under this % of equity (firm: 80%)
+
+    # ---- market hours --------------------------------------------------------
+    # "NY_CASH": trade the US cash session below (indices).
+    # "24H_UTC": crypto. The trading day runs 00:00-24:00 UTC: entries until
+    # LAST_ENTRY_UTC, everything closed at DAY_FLATTEN_UTC. The weekend rules
+    # further down still apply (no new trades Friday afternoon to Monday morning).
+    MARKET_HOURS="NY_CASH",
+    LAST_ENTRY_UTC="23:00",
+    DAY_FLATTEN_UTC="23:55",
 
     # ---- US cash session (New York time) -----------------------------------
     SESSION_START_NY="09:30",
@@ -195,6 +207,15 @@ SETTINGS = dict(
     NEWS_BLOCK_AFTER_MIN=10,         # ... until 10 min after each event
     NEWS_NO_CLOSE_WINDOW_MIN=6,      # no voluntary closes within +-6 min (firm rule: 5)
     NEWS_FLATTEN_BEFORE_MIN=10,      # close open trades 10 min before an event (0 = off)
+)
+
+# Instrument presets (INSTRUMENT_PRESET). BTCUSD: 1 lot = 1 BTC ($1 per $1 move),
+# Goat Funded Trader crypto leverage 1:2. Check the symbol name and contract
+# size in TradeLocker's instrument info before trading; change them here if
+# they differ.
+PRESETS = dict(
+    BTCUSD=dict(SYMBOL="BTCUSD.X", VALUE_PER_POINT_PER_LOT=1.0, MIN_LOT=0.01, LOT_STEP=0.01,
+                TICK_SIZE=0.01, MAX_LOT=1.0, LEVERAGE=2.0, MARKET_HOURS="24H_UTC"),
 )
 
 
@@ -738,6 +759,16 @@ class TLPropBot(bt.Strategy):
         cfg["NEWS_BLOCK_AFTER_MIN"] = p.NEWS_BLOCK_AFTER_MIN
         cfg["NEWS_NO_CLOSE_WINDOW_MIN"] = p.NEWS_NO_CLOSE_WINDOW_MIN
         cfg["NEWS_FLATTEN_BEFORE_MIN"] = p.NEWS_FLATTEN_BEFORE_MIN
+        cfg["INSTRUMENT_PRESET"] = p.INSTRUMENT_PRESET
+        cfg["MARKET_HOURS"] = p.MARKET_HOURS
+        cfg["LAST_ENTRY_UTC"] = p.LAST_ENTRY_UTC
+        cfg["DAY_FLATTEN_UTC"] = p.DAY_FLATTEN_UTC
+        preset = str(cfg["INSTRUMENT_PRESET"]).upper()
+        if preset:
+            if preset not in PRESETS:
+                print("[BOT] CONFIG ERROR: unknown INSTRUMENT_PRESET " + preset)
+            else:
+                cfg.update(PRESETS[preset])
         cfg["NOISE_LOOKBACK_DAYS"] = p.NOISE_LOOKBACK_DAYS
         cfg["NOISE_BAND_MULT"] = p.NOISE_BAND_MULT
         cfg["NOISE_CHECK_MIN"] = p.NOISE_CHECK_MIN
@@ -777,9 +808,15 @@ class TLPropBot(bt.Strategy):
         if len(self.datas) > 1:
             self.exec_minutes = int(self.exec_data.p.compression)
         self.signal_len = 0
-        self.session_start = minutes_of(parse_hhmm(cfg["SESSION_START_NY"]))
-        self.session_end = minutes_of(parse_hhmm(cfg["SESSION_END_NY"]))
-        self.last_entry = minutes_of(parse_hhmm(cfg["LAST_ENTRY_NY"]))
+        self.market_24h = str(cfg["MARKET_HOURS"]).upper() == "24H_UTC"
+        if self.market_24h:
+            self.session_start = 0
+            self.session_end = minutes_of(parse_hhmm(cfg["DAY_FLATTEN_UTC"]))
+            self.last_entry = minutes_of(parse_hhmm(cfg["LAST_ENTRY_UTC"]))
+        else:
+            self.session_start = minutes_of(parse_hhmm(cfg["SESSION_START_NY"]))
+            self.session_end = minutes_of(parse_hhmm(cfg["SESSION_END_NY"]))
+            self.last_entry = minutes_of(parse_hhmm(cfg["LAST_ENTRY_NY"]))
 
         if self.mode == "RSI2":
             c = self.data.close
@@ -934,8 +971,14 @@ class TLPropBot(bt.Strategy):
         st["low"] = min(st["low"], equity)
         st["end"] = equity
 
+    def clock(self):
+        # The clock the trading day is defined in: New York (indices) or UTC (crypto).
+        if self.market_24h:
+            return to_utc(self.now, self.cfg["DATA_TIMEZONE"])
+        return self.ny_now
+
     def minutes_now(self):
-        return minutes_of(self.ny_now.time())
+        return minutes_of(self.clock().time())
 
     def in_entry_window(self):
         # RSI2: never in the first NO_ENTRY_FIRST_MIN minutes.
@@ -945,7 +988,7 @@ class TLPropBot(bt.Strategy):
             first = self.session_start + int(self.cfg["ORB_MINUTES"])
         else:
             first = self.session_start + int(self.cfg["NO_ENTRY_FIRST_MIN"])
-        return (self.ny_now.weekday() < 5
+        return (self.clock().weekday() < 5
                 and m >= first
                 and m <= self.last_entry
                 and m + self.bar_minutes < self.session_end)
@@ -1090,9 +1133,9 @@ class TLPropBot(bt.Strategy):
         # Bars inside the cash session only. m = minutes from the open to this bar's end.
         m = self.minutes_now() - self.session_start
         d = self.data
-        if self.ny_now.weekday() >= 5 or m <= 0 or m > self.session_end - self.session_start:
+        if self.clock().weekday() >= 5 or m <= 0 or m > self.session_end - self.session_start:
             return
-        today = self.ny_now.date()
+        today = self.clock().date()
         if today != self.sess_date:
             if self.sess_date is not None and self.sess_n > 0:
                 self.prev_sess_close = self.sess_last_close
@@ -1115,7 +1158,7 @@ class TLPropBot(bt.Strategy):
         self.sess_moves[m] = abs(d.close[0] / self.sess_open - 1.0)
 
     def session_vwap(self):
-        if self.sess_open is None or self.sess_n == 0 or self.sess_date != self.ny_now.date():
+        if self.sess_open is None or self.sess_n == 0 or self.sess_date != self.clock().date():
             return None, None
         mean = self.sess_sum / self.sess_n
         var = max(0.0, self.sess_sumsq / self.sess_n - mean * mean)
@@ -1295,7 +1338,7 @@ class TLPropBot(bt.Strategy):
         d = self.data
         self.daily_atr.update(self.guard.day, d.high[0], d.low[0], d.close[0])
         n_bars = int(self.cfg["ORB_MINUTES"]) // self.bar_minutes
-        if n_bars < 1 or self.ny_now.weekday() >= 5:
+        if n_bars < 1 or self.clock().weekday() >= 5:
             return
         if self.minutes_now() != self.session_start + int(self.cfg["ORB_MINUTES"]):
             return

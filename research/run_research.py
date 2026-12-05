@@ -39,6 +39,9 @@ REPORTS = os.path.join(HERE, "reports")
 INITIAL = 5000.0
 BASE_COST = 2.5
 WARMUP_DAYS = 45            # indicator warm-up before each yearly run
+VPP = 10.0                  # $ per point per lot (NAS100.X); run_crypto.py changes these
+LEVERAGE = 20.0
+EXEC_ALL_HOURS = False      # True for 24-hour markets (crypto): execution feed = every minute
 RESEARCH_SETTINGS = {"USE_TARGET_LOCK": False, "INTERNAL_TOTAL_STOP_PCT": 99.0}
 
 # ------------------------------------------------------------------ acceptance
@@ -60,7 +63,7 @@ _BARS = {}
 def bars_for(minutes):
     if minutes not in _BARS:
         if minutes == "exec":
-            _BARS[minutes] = session_minutes(bars_for(1))
+            _BARS[minutes] = bars_for(1) if EXEC_ALL_HOURS else session_minutes(bars_for(1))
         elif minutes == 1:
             _BARS[minutes] = load_bars()
         else:
@@ -86,7 +89,7 @@ def fill_bar_stop_check(rec, cost_points, cost_ref):
     hit = bar["low"] <= stop if d > 0 else bar["high"] >= stop
     if not hit or rec["reason"] == "STOP_IN_FILL_BAR":
         return rec, False
-    vpp = 10.0
+    vpp = VPP
     scale = rec["entry"] / cost_ref if cost_ref > 0 else 1.0
     cost = cost_points * scale * vpp * rec["lots"]
     risk = abs(rec["entry"] - stop) * rec["lots"] * vpp
@@ -121,7 +124,8 @@ def run_config(job):
         ex_y = ex[(ex.index >= w0) & (ex.index < y1)]
         if len(ex_y) == 0 or len(ex[(ex.index >= y0) & (ex.index < y1)]) == 0:
             continue
-        strat = run_bot(sig_y, minutes, s, cost_points=cost, cost_ref_price=cost_ref, exec_df=ex_y)
+        strat = run_bot(sig_y, minutes, s, cost_points=cost, cost_ref_price=cost_ref, exec_df=ex_y,
+                        value_per_point=VPP, leverage=LEVERAGE)
         for r in strat.trade_records:
             if r.get("fill_time") is not None and pd.Timestamp(r["fill_time"]) >= y0:
                 records.append(r)

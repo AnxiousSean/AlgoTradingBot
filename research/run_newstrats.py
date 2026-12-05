@@ -9,6 +9,11 @@ acceptance rules as run_research.py.
 
     python run_newstrats.py --which NOISE --procs 4
     python run_newstrats.py --which VWAPMR --procs 4
+    python run_newstrats.py --which NOISE --market BTC --procs 4     # crypto (BTCUSD)
+
+--market BTC uses data/BTC_1m.csv (Binance BTCUSDT, fetch_binance.py), the
+BTCUSD preset (1 lot = 1 BTC, $1 per point, 1:2 leverage, 24-hour UTC day)
+and a round-trip cost of 0.04% of price (1.5x = 0.06%).
 """
 import argparse
 import datetime as dt
@@ -49,9 +54,24 @@ SPECS = {
 }
 
 
-def build_jobs(which):
+BTC_COST_PCT = 0.04          # round-trip cost, % of price (spread + commission estimate)
+BTC_REF = 45000.0
+
+
+def setup_market(market):
+    """Point the shared research code at the chosen market. Returns extra settings."""
+    if market == "BTC":
+        os.environ["NAS100_CSV"] = os.path.join(rr.HERE, "data", "BTC_1m.csv")
+        os.environ["COST_REF_PRICE"] = str(BTC_REF)
+        rr.BASE_COST = BTC_COST_PCT / 100.0 * BTC_REF
+        rr.VPP, rr.LEVERAGE, rr.EXEC_ALL_HOURS = 1.0, 2.0, True
+        return {"INSTRUMENT_PRESET": "BTCUSD"}
+    return {}
+
+
+def build_jobs(which, extra=None, grid=True):
     sp = SPECS[which]
-    m, base = sp["minutes"], sp["base"]
+    m, base = sp["minutes"], dict(sp["base"], **(extra or {}))
     c1, c15 = rr.BASE_COST, rr.BASE_COST * 1.5
     jobs = [("{} NO COSTS".format(which), m, dict(base), 0.0)]
     for c, tag in ((c1, "1.0x"), (c15, "1.5x")):
@@ -60,7 +80,7 @@ def build_jobs(which):
             jobs.append(("{} {} {}".format(which, vname, tag), m, dict(base, **vs), c))
     for sd in (1, 2, 3):
         jobs.append(("{} RANDOM seed{} 1.0x".format(which, sd), m, dict(base, RANDOM_DIRECTION=True, RANDOM_SEED=sd), c1))
-    for label, s in rr.grid_variants(base, sp["grid"]):
+    for label, s in (rr.grid_variants(base, sp["grid"]) if grid else []):
         jobs.append(("GRID " + label, m, s, c1))
     return jobs
 
@@ -70,8 +90,11 @@ def main():
     ap.add_argument("--which", required=True, choices=sorted(SPECS))
     ap.add_argument("--procs", type=int, default=4)
     ap.add_argument("--mc-runs", type=int, default=10000)
+    ap.add_argument("--market", default="NAS100", choices=["NAS100", "BTC"])
+    ap.add_argument("--no-grid", action="store_true")
     a = ap.parse_args()
     W, sp = a.which, SPECS[a.which]
+    extra = setup_market(a.market)
     one = rr.bars_for(1)
     cut_utc = rr.split_date(one)
     import tl_prop_bot as tb
@@ -79,18 +102,25 @@ def main():
     oos_days = sorted(set(tb.trading_day_of(tb.utc_to_ny(t.to_pydatetime()))
                           for t in one.index[one.index >= cut_utc][::60]))
     oos_days = [d for d in oos_days if d.weekday() < 5]
-    jobs = build_jobs(W)
+    jobs = build_jobs(W, extra, grid=not a.no_grid)
     t0 = time.time()
     res = {r["name"]: r for r in rr.run_many(jobs, a.procs)}
     elapsed = time.time() - t0
 
-    L = ["# {} research report".format(W), ""]
+    L = ["# {} research report ({})".format(W, a.market), ""]
+    if a.market == "BTC":
+        cost_txt = ("Market: BTCUSD (Binance BTCUSDT 1-minute data). 1 lot = 1 BTC, 1:2 leverage, 30% margin cap "
+                    "(at most about $3,000 of BTC on $5,000). Day = 00:00-24:00 UTC, entries 00:15-23:00, all "
+                    "closed 23:55; no new trades Friday afternoon to Monday morning (weekend rules). Costs: {}% "
+                    "of price round trip; 1.5x = {}%.".format(BTC_COST_PCT, BTC_COST_PCT * 1.5))
+    else:
+        cost_txt = "Costs: 2.5 points round trip at NAS100 30,000 (scaled with price); 1.5x = 3.75 points."
     L.append("Generated {} from {} 1-minute bars, {} to {} UTC. In-sample before {:%Y-%m-%d} NY, out-of-sample "
-             "after. {} backtests in {:.0f} s. Costs: 2.5 points round trip at NAS100 30,000 (scaled with "
-             "price); 1.5x = 3.75 points. Each calendar year is a fresh $5,000 account.".format(
+             "after. {} backtests in {:.0f} s. {} Each calendar year is a fresh $5,000 account.".format(
                  dt.datetime.now().strftime("%Y-%m-%d %H:%M"), len(one), one.index[0], one.index[-1],
-                 cut_ny, len(jobs), elapsed))
-    L += ["", "Strategy: " + sp["about"], "",
+                 cut_ny, len(jobs), elapsed, cost_txt))
+    L += ["", "Strategy: " + sp["about"] + (" (Times above are New York; on BTC the day is the UTC day.)"
+                                            if a.market == "BTC" else ""), "",
           "Settings were fixed in advance (from the source / common practice); nothing was tuned on this data.", ""]
     names = [j[0] for j in jobs if not j[0].startswith("GRID")]
     for period, lo, hi in (("Out-of-sample", cut_ny, None), ("In-sample", None, cut_ny)):
@@ -143,7 +173,18 @@ def main():
           "MC breach < 15%)", ""]
     for n, v in verdicts.items():
         L.append("- {}: **{}**".format(n, v))
-    out = os.path.join(rr.REPORTS, W.lower() + "_report.md")
+    # how much was really risked per trade (the margin cap can shrink positions)
+    tr = res[W + " 1.0x"]["trades"]
+    risks = [abs(t["entry"] - (t.get("initial_stop") or t["stop"])) * t["lots"] * rr.VPP for t in tr if t["entry"]]
+    if risks:
+        L += ["## Position size", "",
+              "Planned risk per trade (1x costs, full period): median ${:.2f}, average ${:.2f} "
+              "(target {}% of $5,000 = ${:.2f}). Lower than target means the margin cap or the minimum lot "
+              "limited the position.".format(statistics.median(risks), statistics.mean(risks),
+                                             0.25 if W == "VWAPMR" else 0.35,
+                                             50.0 * (0.25 if W == "VWAPMR" else 0.35)), ""]
+    suffix = "" if a.market == "NAS100" else "_" + a.market.lower()
+    out = os.path.join(rr.REPORTS, W.lower() + suffix + "_report.md")
     with open(out, "w") as f:
         f.write("\n".join(L) + "\n")
     print("wrote", out)
