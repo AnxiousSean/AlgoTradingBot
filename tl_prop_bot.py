@@ -48,8 +48,8 @@ SETTINGS = dict(
     # ---- the bot's own, tighter limits -------------------------------------
     INTERNAL_DAILY_STOP_PCT=2.5,     # flatten and stop for the day at -2.5%
     INTERNAL_TOTAL_STOP_PCT=7.0,     # flatten and stop for good at -7% from start
-    RISK_PER_TRADE_PCT=0.35,         # risk per trade, % of INITIAL balance (fixed $17.50 on 5k);
-                                     # 0.35 chosen in research/reports/orb_option_c_report.md
+    RISK_PER_TRADE_PCT=0.5,          # risk per trade, % of INITIAL balance (fixed $25 on 5k);
+                                     # 0.5 with the quiet-market filter: research/reports/orb_vol_report.md
     MAX_OPEN_POSITIONS=1,
     MAX_ENTRIES_PER_DAY=3,
     STOP_SLIPPAGE_BUFFER=1.5,        # assume a stop may lose 1.5x its planned amount

@@ -337,12 +337,12 @@ class TestWeekend:
 # ---------------------------------------------------------------- measured NAS100.X values
 class TestRealInstrument:
     def test_nas100_defaults(self):
-        g = PropRiskGuard()                      # bot defaults: $10/pt/lot, 1:20, max 0.30, 0.35% risk
+        g = PropRiskGuard()                      # bot defaults: $10/pt/lot, 1:20, max 0.30, 0.5% risk
         g.update(WED_SUMMER_UTC, 5000.0)
         lots, _ = g.size_position(30000.0, 29948.0, 5000.0)  # 52-pt stop
-        assert lots == pytest.approx(0.03)                    # $17.50 / (52 * $10) = 0.034
-        assert lots * 52 * 10 <= 17.5
-        assert g.margin_used(lots, 30000.0) / 5000.0 < 0.30   # $600 margin = 12%
+        assert lots == pytest.approx(0.04)                    # $25 / (52 * $10) = 0.048
+        assert lots * 52 * 10 <= 25.0
+        assert g.margin_used(lots, 30000.0) / 5000.0 < 0.30
 
     def test_nas100_tight_stop_hits_margin_cap(self):
         # 1 lot @30000 = $300k notional = $15000 margin at 1:20 (GFT indices).
