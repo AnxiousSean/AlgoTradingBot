@@ -54,6 +54,9 @@ SETTINGS = dict(
     STOP_SLIPPAGE_BUFFER=1.5,        # assume a stop may lose 1.5x its planned amount
                                      # when checking room left before the daily/total stop
     NO_LOT_INCREASE_AFTER_LOSS=True, # after a losing trade the next lot size can't be larger
+    PAUSE_AFTER_LOSSES=0,            # after this many losing trades in a row, stop opening
+                                     # trades for the rest of the day (0 = off) ...
+    PAUSE_DAYS=1,                    # ... and for this many more trading days
 
     # ---- instrument (read these from TradeLocker's instrument specs) ------
     # Defaults below were MEASURED in Studio on NAS100.X (probe, 2026-11-26).
@@ -257,6 +260,9 @@ class PropRiskGuard(object):
         self.open_trade = None           # dict with entry info
         self.last_lots = None
         self.last_was_loss = False
+        self.loss_streak = 0             # losing trades in a row
+        self.pause_days_left = 0         # trading days still to skip after a streak
+        self.paused_today = False
         self.worst_day_pct = 0.0
         self.last_equity = self.initial
 
@@ -336,6 +342,11 @@ class PropRiskGuard(object):
         self.day_start_ref = max(balance, equity)
         self.entries_today = 0
         self.day_halted = False
+        self.paused_today = self.pause_days_left > 0
+        if self.paused_today:
+            self.pause_days_left -= 1
+            self.log("GUARD losing-streak pause: no new trades today ({} more day(s) after this)".format(
+                self.pause_days_left))
 
     # ---------------------------------------------------------- time rules
     def weekend_flatten_time(self, ny):
@@ -389,6 +400,8 @@ class PropRiskGuard(object):
             return False, "TARGET_LOCK"
         if self.day_halted:
             return False, "DAILY_STOP"
+        if self.paused_today:
+            return False, "LOSS_STREAK_PAUSE"
         if open_positions >= self.s["MAX_OPEN_POSITIONS"]:
             return False, "MAX_OPEN_POSITIONS"
         if self.entries_today >= self.s["MAX_ENTRIES_PER_DAY"]:
@@ -482,6 +495,14 @@ class PropRiskGuard(object):
         if self.open_trade and self.open_trade["risk"] > 0:
             r = pnl / self.open_trade["risk"]
         self.last_was_loss = pnl < 0
+        self.loss_streak = self.loss_streak + 1 if pnl < 0 else 0
+        n = int(self.s.get("PAUSE_AFTER_LOSSES", 0) or 0)
+        if n > 0 and self.loss_streak >= n:
+            self.paused_today = True
+            self.pause_days_left = int(self.s.get("PAUSE_DAYS", 0) or 0)
+            self.loss_streak = 0
+            self.log("GUARD {} losses in a row: pausing for the rest of today and {} more trading day(s)".format(
+                n, self.pause_days_left))
         self.open_trade = None
         return r
 
@@ -489,7 +510,8 @@ class PropRiskGuard(object):
     def state_str(self, equity=None):
         eq = self.last_equity if equity is None else equity
         flags = [n for n, on in (("DAY_HALT", self.day_halted), ("TOTAL_HALT", self.total_halted),
-                                 ("TARGET_LOCK", self.target_locked)) if on]
+                                 ("TARGET_LOCK", self.target_locked),
+                                 ("STREAK_PAUSE", self.paused_today)) if on]
         return ("day={} dayStart={:.2f} dayPnL={:+.2f} dailyRoom={:.2f} totalRoom={:.2f} "
                 "entries={}/{} tradingDays={} flags={}").format(
             self.day, self.day_start_ref, eq - self.day_start_ref, eq - self.daily_floor,

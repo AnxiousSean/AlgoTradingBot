@@ -228,6 +228,36 @@ class TestEntriesAndExits:
         g.register_entry(WED_SUMMER_UTC, -1, 0.5, 20000.0, 20050.0)
         assert g.register_exit(WED_SUMMER_UTC, -25.0) == pytest.approx(-1.0)
 
+    def test_losing_streak_pause(self):
+        g = guard(PAUSE_AFTER_LOSSES=2, PAUSE_DAYS=1, MAX_ENTRIES_PER_DAY=5)
+        days = [WED_SUMMER_UTC + dt.timedelta(days=i) for i in range(4)]   # Wed..Sat UTC
+        g.update(days[0], 5000.0)
+        g.register_entry(days[0], 1, 0.1, 20000.0, 19980.0)
+        g.register_exit(days[0], -2.0)
+        assert g.can_open(days[0])[0]                       # 1 loss: still trading
+        g.register_entry(days[0], 1, 0.1, 20000.0, 19980.0)
+        g.register_exit(days[0], -2.0)
+        assert g.can_open(days[0]) == (False, "LOSS_STREAK_PAUSE")   # rest of today
+        g.update(days[1], 4996.0)
+        assert g.can_open(days[1]) == (False, "LOSS_STREAK_PAUSE")   # + 1 trading day
+        g.update(days[2], 4996.0)
+        assert g.can_open(days[2])[0]                       # back to normal
+        assert "STREAK_PAUSE" not in g.state_str()
+
+    def test_win_resets_streak_and_pause_off_by_default(self):
+        g = guard(PAUSE_AFTER_LOSSES=2, MAX_ENTRIES_PER_DAY=5)
+        g.update(WED_SUMMER_UTC, 5000.0)
+        for pnl in (-2.0, 3.0, -2.0):
+            g.register_entry(WED_SUMMER_UTC, 1, 0.1, 20000.0, 19980.0)
+            g.register_exit(WED_SUMMER_UTC, pnl)
+        assert g.can_open(WED_SUMMER_UTC)[0]
+        g2 = guard(MAX_ENTRIES_PER_DAY=10)
+        g2.update(WED_SUMMER_UTC, 5000.0)
+        for _ in range(6):
+            g2.register_entry(WED_SUMMER_UTC, 1, 0.1, 20000.0, 19980.0)
+            g2.register_exit(WED_SUMMER_UTC, -1.0)
+        assert g2.can_open(WED_SUMMER_UTC)[0]
+
     def test_state_str(self):
         g = guard()
         g.update(WED_SUMMER_UTC, 4990.0, 5000.0)
