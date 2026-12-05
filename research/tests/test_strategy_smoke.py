@@ -170,3 +170,24 @@ def test_scalp_random_is_seeded(bars1):
     a = run_bot(bars1, 1, {"STRATEGY": "SCALP", "RANDOM_DIRECTION": True, "RANDOM_SEED": 3})
     b = run_bot(bars1, 1, {"STRATEGY": "SCALP", "RANDOM_DIRECTION": True, "RANDOM_SEED": 3})
     assert [r["direction"] for r in a.trade_records] == [r["direction"] for r in b.trade_records]
+
+
+def test_every_setting_is_read_from_studio_params():
+    # Studio blocks getattr, so __init__ lists each parameter by hand.
+    # This fails if a new setting is added to SETTINGS but not to that list.
+    import os
+    import tl_prop_bot as tb
+    src = open(os.path.join(os.path.dirname(tb.__file__), "tl_prop_bot.py")).read()
+    for k, v in tb.SETTINGS.items():
+        if not isinstance(v, list):
+            assert 'cfg["{0}"] = p.{0}\n'.format(k) in src, k
+    for bad in ("getattr(", "setattr(", "hasattr(", "eval(", "exec(", '"""'):
+        assert bad not in src, bad
+
+
+def test_studio_params_override_settings():
+    from harness_core import synthetic_bars
+    one = synthetic_bars(days=10, seed=3, minutes=1)
+    strat = run_bot(resample(one, 5), 5, {"STRATEGY": "ORB", "RISK_PER_TRADE_PCT": 0.2, "PAUSE_DAYS": 3})
+    assert strat.cfg["RISK_PER_TRADE_PCT"] == 0.2 and strat.cfg["PAUSE_DAYS"] == 3
+    assert strat.guard.s["RISK_PER_TRADE_PCT"] == 0.2
