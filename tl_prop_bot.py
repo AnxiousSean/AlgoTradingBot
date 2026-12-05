@@ -114,6 +114,11 @@ SETTINGS = dict(
     ORB_RANGE_MIN_PCTL=20.0,         # ... skip if below the 20th percentile
     ORB_RANGE_MAX_PCTL=90.0,         # ... or above the 90th percentile
     ORB_ENTRY_OFFSET_TICKS=1,        # entry stop order this many ticks beyond the range
+    ORB_VOL_FILTER=True,             # only trade when the market is busier than usual:
+                                     # daily ATR(14) as % of price >= its median of the
+    ORB_VOL_LOOKBACK_DAYS=252,       # ... last 252 trading days (about one year)
+    ORB_VOL_MIN_HISTORY=60,          # until 60 days of history exist, use the fixed value below
+    ORB_VOL_FALLBACK_ATR_PCT=1.8,    # fixed threshold for the first days (NAS100 median late 2026)
     RANDOM_DIRECTION=False,          # True = random direction (same days, same brackets)
     RANDOM_SEED=42,
 
@@ -628,6 +633,7 @@ class DailyATR(object):
     def __init__(self, period):
         self.period = int(period)
         self.trs = []
+        self.atr_pcts = []
         self.day = None
         self.high = None
         self.low = None
@@ -654,11 +660,30 @@ class DailyATR(object):
         if len(self.trs) > self.period:
             self.trs.pop(0)
         self.prev_close = self.close
+        v = self.value()
+        if v is not None and self.close:
+            self.atr_pcts.append(100.0 * v / self.close)
+            if len(self.atr_pcts) > 400:
+                self.atr_pcts.pop(0)
 
     def value(self):
         if len(self.trs) < self.period:
             return None
         return sum(self.trs) / len(self.trs)
+
+    def vol_ok(self, lookback, min_history, fallback_pct):
+        # True when the latest ATR % of price is at least its median over the
+        # last `lookback` days (or the fixed fallback while history is short).
+        # Returns (ok, current %, threshold %).
+        if not self.atr_pcts:
+            return False, None, None
+        now = self.atr_pcts[-1]
+        hist = self.atr_pcts[-int(lookback):]
+        if len(hist) >= int(min_history):
+            thr = percentile(hist, 50.0)
+        else:
+            thr = float(fallback_pct)
+        return now >= thr, now, thr
 
 
 # =============================================================================
@@ -724,6 +749,10 @@ class TLPropBot(bt.Strategy):
         cfg["ORB_RANGE_MIN_PCTL"] = p.ORB_RANGE_MIN_PCTL
         cfg["ORB_RANGE_MAX_PCTL"] = p.ORB_RANGE_MAX_PCTL
         cfg["ORB_ENTRY_OFFSET_TICKS"] = p.ORB_ENTRY_OFFSET_TICKS
+        cfg["ORB_VOL_FILTER"] = p.ORB_VOL_FILTER
+        cfg["ORB_VOL_LOOKBACK_DAYS"] = p.ORB_VOL_LOOKBACK_DAYS
+        cfg["ORB_VOL_MIN_HISTORY"] = p.ORB_VOL_MIN_HISTORY
+        cfg["ORB_VOL_FALLBACK_ATR_PCT"] = p.ORB_VOL_FALLBACK_ATR_PCT
         cfg["RANDOM_DIRECTION"] = p.RANDOM_DIRECTION
         cfg["RANDOM_SEED"] = p.RANDOM_SEED
         cfg["SR_PIVOT_BARS"] = p.SR_PIVOT_BARS
@@ -1359,6 +1388,16 @@ class TLPropBot(bt.Strategy):
             hi_p = percentile(history, self.cfg["ORB_RANGE_MAX_PCTL"])
             if rng < lo_p or rng > hi_p:
                 info["valid"], info["why"] = False, "range {:.1f} outside [{:.1f}, {:.1f}]".format(rng, lo_p, hi_p)
+        if info["valid"] and self.cfg["ORB_VOL_FILTER"]:
+            ok, now, thr = self.daily_atr.vol_ok(self.cfg["ORB_VOL_LOOKBACK_DAYS"],
+                                                 self.cfg["ORB_VOL_MIN_HISTORY"],
+                                                 self.cfg["ORB_VOL_FALLBACK_ATR_PCT"])
+            if not ok:
+                info["valid"] = False
+                if now is None:
+                    info["why"] = "quiet market filter: daily ATR not ready"
+                else:
+                    info["why"] = "quiet market: ATR {:.2f}% < {:.2f}%".format(now, thr)
         if info["valid"]:
             info["direction"] = 1 if cl > op else -1
             if self.cfg["RANDOM_DIRECTION"]:

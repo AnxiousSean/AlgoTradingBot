@@ -351,3 +351,23 @@ class TestRealInstrument:
         g.update(WED_SUMMER_UTC, 5000.0)
         lots, why = g.size_position(30000.0, 29980.0, 5000.0)  # 20 pts -> risk says 0.125
         assert lots == pytest.approx(0.10) and "margin" in why
+
+
+def test_daily_atr_vol_filter():
+    import tl_prop_bot as tb
+    a = tb.DailyATR(2)
+    ok, now, thr = a.vol_ok(252, 3, 1.0)
+    assert ok is False and now is None
+    # quiet days first, then busy days
+    for i, (h, l, c) in enumerate([(101, 99, 100), (101, 99, 100), (101, 99, 100), (101, 99, 100),
+                                   (106, 94, 100), (106, 94, 100)]):
+        a.update(i, h, l, c)
+    a.update(99, 100, 100, 100)          # start a new day so the last busy day is finished
+    ok, now, thr = a.vol_ok(252, 3, 1.0)
+    assert ok is True and now > thr
+    # short history uses the fixed fallback
+    b = tb.DailyATR(2)
+    for i in range(4):
+        b.update(i, 101, 99, 100)
+    ok, now, thr = b.vol_ok(252, 60, 5.0)
+    assert thr == 5.0 and ok is False
