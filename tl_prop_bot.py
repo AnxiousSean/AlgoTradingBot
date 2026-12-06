@@ -1395,7 +1395,9 @@ class TLPropBot(bt.Strategy):
             ok, now, thr = self.daily_atr.vol_ok(self.cfg["ORB_VOL_LOOKBACK_DAYS"],
                                                  self.cfg["ORB_VOL_MIN_HISTORY"],
                                                  self.cfg["ORB_VOL_FALLBACK_ATR_PCT"])
-            if not ok:
+            if ok:
+                info["why"] = "ok (ATR {:.2f}% >= {:.2f}%)".format(now, thr)
+            else:
                 info["valid"] = False
                 if now is None:
                     info["why"] = "quiet market filter: daily ATR not ready"
