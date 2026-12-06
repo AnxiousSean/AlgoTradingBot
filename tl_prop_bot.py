@@ -699,6 +699,9 @@ class TLPropBot(bt.Strategy):
 
     # ------------------------------------------------------------ setup
     def __init__(self):
+        self.ny_now = None                 # set before anything can call self.log()
+        self.config_error = None
+        self.config_error_reported = False
         # Read every Studio parameter input (written out one by one because
         # Studio's security checks block reading them in a loop).
         p = self.p
@@ -930,6 +933,8 @@ class TLPropBot(bt.Strategy):
 
     # ------------------------------------------------------------ logging
     def log(self, msg):
+        if msg.startswith("CONFIG ERROR") and self.config_error is None:
+            self.config_error = msg
         if not self.cfg["VERBOSE"] and not msg.startswith(("ENTRY", "EXIT", "GUARD", "!!!", "CONFIG", "SUMMARY")):
             return
         stamp = self.ny_now.strftime("%Y-%m-%d %H:%M NY") if self.ny_now is not None else "----"
@@ -954,6 +959,11 @@ class TLPropBot(bt.Strategy):
 
     # ------------------------------------------------------------ main loop
     def next(self):
+        if self.config_error is not None:
+            if not self.config_error_reported:
+                self.config_error_reported = True
+                print("[BOT] " + self.config_error + " -> the bot will NOT trade. Fix the chart/settings and restart.")
+            return
         if len(self.data) == self.signal_len:
             return                                  # only the execution feed moved
         self.signal_len = len(self.data)

@@ -228,3 +228,10 @@ def test_vwapmr_1m(bars1):
         if r["reason"] == "TIME_STOP":
             assert r["held_min"] <= 30 + 2
         assert abs(r["entry"] - r["initial_stop"]) * r["lots"] * 10.0 <= 12.5 * 1.05 + 1e-9
+
+
+def test_orb_on_wrong_timeframe_refuses_to_trade(bars5):
+    # Studio run on a 15-minute chart used to crash in __init__ ("no attribute ny_now")
+    strat = run_bot(resample(bars5, 15), 15, {"STRATEGY": "ORB"})
+    assert strat.config_error is not None and "ORB needs bars" in strat.config_error
+    assert strat.trade_records == []
