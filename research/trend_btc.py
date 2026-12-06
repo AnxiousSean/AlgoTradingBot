@@ -148,6 +148,15 @@ def simulate(h_open, h_high, h_low, h_close, want_h, atr_h, newsig_h, cost, swap
             mtm[i] += pnl
             tr_pnl[k] += pnl
             prev_close = h_close[i]
+            # a winning position grows; trim it back to the cap once it is 50% over,
+            # so margin stays under the limit and one coin cannot dominate a day
+            if abs(pos) * h_close[i] > 1.5 * max_notional:
+                new_units = max_notional / h_close[i]
+                trim = abs(pos) - new_units
+                c = trim * h_close[i] * cost / 2
+                mtm[i] -= c
+                tr_pnl[k] -= c
+                pos = side * new_units
         else:
             prev_close = h_close[i]
     return mtm, tr_start[:k], tr_pnl[:k], tr_r[:k]
