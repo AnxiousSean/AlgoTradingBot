@@ -29,9 +29,9 @@ def check_rules(strat, label, max_per_day=3):
         t_out = ny_out.hour * 60 + ny_out.minute
         assert t_out <= 16 * 60, (label, r)                           # flat by session end
         assert not (ny_in.weekday() == 4 and t_in >= 14 * 60), r      # Friday last 3h
-        assert r["lots"] <= 0.30 + 1e-9
+        assert r["lots"] <= strat.cfg["MAX_LOT"] + 1e-9
         risk = abs(r["entry"] - r.get("initial_stop", r["stop"])) * r["lots"] * 10.0
-        assert risk <= strat.cfg["RISK_PER_TRADE_PCT"] * 50.0 * 1.05 + 1e-9, (label, r)   # % of 5000 (+gap at fill)
+        assert risk <= strat.cfg["RISK_PER_TRADE_PCT"] * strat.cfg["INITIAL_BALANCE"] / 100.0 * 1.05 + 1e-9, (label, r)   # (+gap at fill)
         per_day[r["day"]] = per_day.get(r["day"], 0) + 1
     assert max(per_day.values()) <= max_per_day
     assert g.worst_day_pct > -4.0
@@ -142,7 +142,7 @@ def bars1():
 
 
 def test_scalp_1m(bars1):
-    strat = run_bot(bars1, 1, {"STRATEGY": "SCALP"})
+    strat = run_bot(bars1, 1, {"STRATEGY": "SCALP", "INITIAL_BALANCE": 5000.0})
     recs = check_rules(strat, "SCALP", max_per_day=10)
     assert len(recs) > 10
     days = {}
@@ -220,7 +220,7 @@ def test_noise_bands_need_history(bars1_long):
 
 
 def test_vwapmr_1m(bars1):
-    strat = run_bot(bars1, 1, {"STRATEGY": "VWAPMR"})
+    strat = run_bot(bars1, 1, {"STRATEGY": "VWAPMR", "INITIAL_BALANCE": 5000.0})
     recs = check_rules(strat, "VWAPMR", max_per_day=10)
     for r in recs:
         assert r["reason"] in {"STOP", "TARGET", "TARGET_PASSED", "TIME_STOP", "SESSION_END",

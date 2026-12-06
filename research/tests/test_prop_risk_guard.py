@@ -10,7 +10,8 @@ D = dt.datetime
 
 # Most tests use simple round numbers ($1 per point, 1:20) so the arithmetic is
 # easy to check by hand; TestRealInstrument uses the measured NAS100.X values.
-TEST_BASE = {"VALUE_PER_POINT_PER_LOT": 1.0, "LEVERAGE": 20.0, "MAX_LOT": 5.0, "RISK_PER_TRADE_PCT": 0.5}
+TEST_BASE = {"VALUE_PER_POINT_PER_LOT": 1.0, "LEVERAGE": 20.0, "MAX_LOT": 5.0, "RISK_PER_TRADE_PCT": 0.5,
+             "INITIAL_BALANCE": 5000.0, "USE_TARGET_LOCK": True}   # guard logic is checked on a $5k evaluation
 
 
 def guard(**kw):
@@ -337,20 +338,29 @@ class TestWeekend:
 # ---------------------------------------------------------------- measured NAS100.X values
 class TestRealInstrument:
     def test_nas100_defaults(self):
-        g = PropRiskGuard()                      # bot defaults: $10/pt/lot, 1:20, max 0.30, 0.5% risk
-        g.update(WED_SUMMER_UTC, 5000.0)
-        lots, _ = g.size_position(30000.0, 29948.0, 5000.0)  # 52-pt stop
-        assert lots == pytest.approx(0.04)                    # $25 / (52 * $10) = 0.048
-        assert lots * 52 * 10 <= 25.0
-        assert g.margin_used(lots, 30000.0) / 5000.0 < 0.30
+        g = PropRiskGuard()                      # bot defaults: funded $25k, $10/pt/lot, 1:20, 0.5% risk
+        g.update(WED_SUMMER_UTC, 25000.0)
+        lots, _ = g.size_position(30000.0, 29948.0, 25000.0)  # 52-pt stop
+        assert lots == pytest.approx(0.24)                      # $125 / (52 * $10) = 0.240
+        assert lots * 52 * 10 <= 125.0
+        assert g.margin_used(lots, 30000.0) / 25000.0 < 0.30
+        assert g.firm_floor == pytest.approx(22500.0)
+        assert g.total_floor == pytest.approx(23250.0)
 
     def test_nas100_tight_stop_hits_margin_cap(self):
         # 1 lot @30000 = $300k notional = $15000 margin at 1:20 (GFT indices).
-        # 30% of $5000 = $1500 -> 0.10 lots max, before MAX_LOT (0.30) applies.
+        # 30% of $25000 = $7500 -> 0.50 lots max, before MAX_LOT (1.50) applies.
         g = PropRiskGuard({"RISK_PER_TRADE_PCT": 0.5})
-        g.update(WED_SUMMER_UTC, 5000.0)
-        lots, why = g.size_position(30000.0, 29980.0, 5000.0)  # 20 pts -> risk says 0.125
-        assert lots == pytest.approx(0.10) and "margin" in why
+        g.update(WED_SUMMER_UTC, 25000.0)
+        lots, why = g.size_position(30000.0, 29980.0, 25000.0)  # 20 pts -> risk says 0.625
+        assert lots == pytest.approx(0.50) and "margin" in why
+
+    def test_funded_defaults_never_lock(self):
+        g = PropRiskGuard()
+        g.update(WED_SUMMER_UTC, 25000.0)
+        g.update(WED_SUMMER_UTC, 40000.0)       # far above any evaluation target
+        ok, why = g.can_open(WED_SUMMER_UTC, 0)
+        assert ok, why
 
 
 def test_daily_atr_vol_filter():

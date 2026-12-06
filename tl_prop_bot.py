@@ -4,11 +4,13 @@ import datetime as dtm
 import backtrader as bt
 
 #
-# TL PROP BOT - TradeLocker Studio bot for a Goat Funded Trader 2-Step evaluation
+# TL PROP BOT - TradeLocker Studio bot for a Goat Funded Trader account
+# (set up for a FUNDED $25,000 account; see "account" settings to use it on an evaluation)
 # ==============================================================================
 #
-# STATUS: Stage 3. Settings, PropRiskGuard and four strategies (RSI2, ORB, SR, SCALP).
-# Not yet validated: see research/ reports before trading it anywhere.
+# STATUS: the validated setup is STRATEGY="ORB" on NAS100 5-minute bars with the
+# quiet-market filter (research/reports/orb_vol_report.md). The other strategies
+# failed their tests and are kept only for research.
 #
 # HOW TO USE IN STUDIO
 #     Copy this whole file from a plain-text editor (Notepad/TextEdit) into an
@@ -36,19 +38,19 @@ SETTINGS = dict(
                                      # "NOISE" (5m or 1m) or "VWAPMR" (1m)
 
     # ---- account -----------------------------------------------------------
-    INITIAL_BALANCE=5000.0,          # starting balance of the evaluation
-    STEP_TARGET_PCT=8.0,             # 8.0 for Step 1, 6.0 for Step 2
-    USE_TARGET_LOCK=True,            # stop trading once the target + buffer is reached
+    INITIAL_BALANCE=25000.0,         # funded account size (all % limits are measured from this)
+    STEP_TARGET_PCT=8.0,             # evaluations only: 8.0 for Step 1, 6.0 for Step 2
+    USE_TARGET_LOCK=False,           # funded: no target, keep trading (True on an evaluation)
     TARGET_BUFFER_PCT=0.5,           # extra cushion above the target before locking
 
     # ---- firm limits (only used for warnings, never loosen these) ---------
     FIRM_DAILY_DD_PCT=4.0,           # firm daily drawdown (resets 5 PM New York)
-    FIRM_MAX_LOSS_PCT=10.0,          # firm static max loss: equity must stay above 4,500
+    FIRM_MAX_LOSS_PCT=10.0,          # firm static max loss: equity must stay above $22,500
 
     # ---- the bot's own, tighter limits -------------------------------------
-    INTERNAL_DAILY_STOP_PCT=2.5,     # flatten and stop for the day at -2.5%
-    INTERNAL_TOTAL_STOP_PCT=7.0,     # flatten and stop for good at -7% from start
-    RISK_PER_TRADE_PCT=0.5,          # risk per trade, % of INITIAL balance (fixed $25 on 5k);
+    INTERNAL_DAILY_STOP_PCT=2.5,     # flatten and stop for the day at -2.5% ($625)
+    INTERNAL_TOTAL_STOP_PCT=7.0,     # flatten and stop for good at -7% from start ($23,250)
+    RISK_PER_TRADE_PCT=0.5,          # risk per trade, % of INITIAL balance (fixed $125 on 25k);
                                      # 0.5 with the quiet-market filter: research/reports/orb_vol_report.md
     MAX_OPEN_POSITIONS=1,
     MAX_ENTRIES_PER_DAY=3,
@@ -69,7 +71,8 @@ SETTINGS = dict(
     MIN_LOT=0.01,
     LOT_STEP=0.01,
     TICK_SIZE=0.01,                  # Studio rounds order prices to this
-    MAX_LOT=0.30,                    # hard ceiling on any single order (~$3/pt)
+    MAX_LOT=1.50,                    # hard ceiling on any single order ($15/pt); on 25k the
+                                     # 30% margin cap below binds first (about 0.5 lot)
     LEVERAGE=20.0,                   # GFT indices leverage 1:20 (Studio backtest reports 1:50).
                                      # Use the LOWER of this and your GFT account leverage.
     MARGIN_CAP_PCT=30.0,             # margin used must stay under this % of equity (firm: 80%)
@@ -298,8 +301,8 @@ class PropRiskGuard(object):
         self.log = log if log is not None else quiet_log
 
         self.initial = float(s["INITIAL_BALANCE"])
-        self.firm_floor = self.initial * (1 - s["FIRM_MAX_LOSS_PCT"] / 100.0)          # 4,500
-        self.total_floor = self.initial * (1 - s["INTERNAL_TOTAL_STOP_PCT"] / 100.0)   # 4,650
+        self.firm_floor = self.initial * (1 - s["FIRM_MAX_LOSS_PCT"] / 100.0)          # 22,500 on 25k
+        self.total_floor = self.initial * (1 - s["INTERNAL_TOTAL_STOP_PCT"] / 100.0)   # 23,250 on 25k
         self.target_level = self.initial * (1 + (s["STEP_TARGET_PCT"] + s["TARGET_BUFFER_PCT"]) / 100.0)
 
         self.news_ny = sorted(dtm.datetime.strptime(x, "%Y-%m-%d %H:%M") for x in s["NEWS_EVENTS_NY"])
