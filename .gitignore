@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 research/data/
 research/reports/*.pkl
+research/reports/*_chosen.pkl
