@@ -84,7 +84,11 @@ That would be the martingale-style behaviour GFT bans, and it risks Goat Guard.
 GFT's limits (2.5% vs 4% daily, 7% vs 10% total), but you're the one who sees the whole account.
 Check the account equity once a day.
 
-## 7. Research reproduction (local, Linux)
+## 7. Demo forward test
+See `DEMO_CHECKLIST.md` (daily and weekly checklist, go-live criteria) and
+`tools/forward_compare.py` (live logs vs backtest expectations).
+
+## 8. Research reproduction (local, Linux)
 ```bash
 python3 -m venv .venv && .venv/bin/pip install backtrader pandas pyarrow numpy
 for s in BTCUSDT ETHUSDT SOLUSDT XRPUSDT; do .venv/bin/python -I tools/fetch_binance.py $s 5m 2019-01 2026-10; done

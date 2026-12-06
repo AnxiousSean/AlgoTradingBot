@@ -51,5 +51,32 @@ def main(sym, itv, a, b):
     print(f"{sym} {itv}: {len(out)} bars {out.index[0]} -> {out.index[-1]}, gaps={gaps} -> {p}")
 
 
+DAILY_URL = "https://data.binance.vision/data/spot/daily/klines/{s}/{i}/{s}-{i}-{d}.zip"
+
+
+def fetch_daily(sym, itv, start, end):
+    """Daily archive files (available up to yesterday) -> DataFrame. Cached in data/raw/binance_daily."""
+    raw = os.path.join(ROOT, "data", "raw", "binance_daily", sym); os.makedirs(raw, exist_ok=True)
+    frames = []
+    for day in pd.date_range(start, end, freq="D"):
+        d = day.strftime("%Y-%m-%d")
+        fn = os.path.join(raw, f"{sym}-{itv}-{d}.zip")
+        if not os.path.exists(fn):
+            try:
+                with urllib.request.urlopen(DAILY_URL.format(s=sym, i=itv, d=d), timeout=60) as r:
+                    open(fn, "wb").write(r.read())
+            except Exception as e:
+                print(f"  {sym} {d}: not available ({e})"); continue
+            time.sleep(0.1)
+        with zipfile.ZipFile(fn) as z:
+            df = pd.read_csv(io.BytesIO(z.read(z.namelist()[0])), header=None, names=COLS)
+        if not str(df.iloc[0, 0]).isdigit():
+            df = df.iloc[1:]
+        t = pd.to_numeric(df["open_time"])
+        df.index = pd.to_datetime(t, unit="us" if t.iloc[0] > 1e14 else "ms", utc=True)
+        frames.append(df[["open", "high", "low", "close", "volume"]].astype(float))
+    return pd.concat(frames).sort_index() if frames else pd.DataFrame()
+
+
 if __name__ == "__main__":
     main(*sys.argv[1:5])

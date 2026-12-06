@@ -296,6 +296,15 @@ class PDBStrategy(bt.Strategy):
             return
         if self.position.size != 0 or self.entry_order is not None:
             self._check_opposite()
+        if self.position.size != 0 and self.trade_entry_day is None and self.exit_order is None:
+            # position exists but this bot did not open it in this run (restart / manual trade):
+            # adopt it and exit at today's EXIT_NY. Do NOT add a stop (a second stop could reverse it).
+            self.trade_entry_day = day - datetime.timedelta(days=self.c["HOLD_DAYS"])
+            if self.c["WEEKEND_MODE"] == "flat":
+                self.trade_entry_day = day
+            self.log("ALERT", "found an open position (size %.6g) after a restart: will time-exit today at %02d:%02d NY. "
+                     "CHECK BY HAND that its stop-loss order still exists." % (
+                         self.position.size, self.c["EXIT_NY"][0], self.c["EXIT_NY"][1]))
 
         # time exit: the next bar would end after EXIT_NY on the exit day
         if self.position.size != 0 and self.exit_order is None and self.trade_entry_day is not None:
@@ -405,7 +414,8 @@ class PDBStrategy(bt.Strategy):
                 self.trade_entry_day = self.pending_plan["day"] if self.pending_plan else self.cur_day
                 self.trade_entry_time = self.data.datetime.datetime(0)
                 self.last_trade_day = self.trade_entry_day
-                self.open_trade = dict(day=self.trade_entry_day, side=1 if o.executed.size > 0 else -1,
+                self.open_trade = dict(day=self.trade_entry_day, entry_time=self.trade_entry_time,
+                                       side=1 if o.executed.size > 0 else -1,
                                        entry=o.executed.price, size=o.executed.size,
                                        stop=self.pending_plan["stop"])
                 self.log("FILL", "entry %s @ %.6g size %.6g" % (
