@@ -65,3 +65,14 @@ Do **not** disable the code checks. We stay inside whatever Studio allows.
 
 ## 4. Open questions for the user / GFT / TradeLocker
 See `GFT_RULES.md` §Open questions.
+
+## 5. Assumptions the PDB bot makes until the probe confirms them
+| Assumption | CONFIG key | If the probe says otherwise |
+|---|---|---|
+| Bar timestamps are UTC | `DATA_UTC_OFFSET_HOURS=0` | set the offset |
+| Bar stamped with its open time | `BAR_TIME_IS_OPEN=True` | set False |
+| `buy_bracket(..., limitexec=None)` works | `USE_BRACKET=True` | set False (stop placed after fill) |
+| `size` = lots, 1 lot = CONTRACT_SIZE coins | `CONTRACT_SIZE` | fix per instrument |
+| `getvalue()` = account equity incl. open P&L | PropGuard daily/floor guards | rebuild equity from cash + positions |
+| Backtrader notifies with order copies (local fact) | compare orders by `.ref` | already handled |
+| History is available at launch | `WARMUP_DAYS=30` | add seed values to CONFIG |

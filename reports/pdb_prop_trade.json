@@ -1,0 +1,376 @@
+{
+ "cfg": {
+  "end_ny": [
+   12,
+   0
+  ],
+  "stop_atr": 1.0,
+  "ema": "ema20",
+  "hold_days": 1,
+  "weekend": "trade"
+ },
+ "mc": {
+  "oos|guards|risk=0.25": {
+   "p_pass_p1": 0.8102,
+   "p_pass_both": 0.6227,
+   "p_breach": 0.0,
+   "p_halt": 0.234,
+   "p_unresolved": 0.1433,
+   "med_days_p1": 193.0,
+   "med_days_both": 352.0,
+   "worst_day_p95": 0.02600000000000008,
+   "worst_day_max": 0.026000000000000113
+  },
+  "oos|guards|risk=0.5": {
+   "p_pass_p1": 0.589,
+   "p_pass_both": 0.3833,
+   "p_breach": 0.0,
+   "p_halt": 0.6167,
+   "p_unresolved": 0.0,
+   "med_days_p1": 64.0,
+   "med_days_both": 127.0,
+   "worst_day_p95": 0.0260000000000001,
+   "worst_day_max": 0.026000000000000117
+  },
+  "oos|guards|risk=0.75": {
+   "p_pass_p1": 0.4906,
+   "p_pass_both": 0.2619,
+   "p_breach": 0.0,
+   "p_halt": 0.7381,
+   "p_unresolved": 0.0,
+   "med_days_p1": 33.0,
+   "med_days_both": 64.0,
+   "worst_day_p95": 0.026000000000000103,
+   "worst_day_max": 0.026000000000000117
+  },
+  "oos|guards|risk=1.0": {
+   "p_pass_p1": 0.434,
+   "p_pass_both": 0.1987,
+   "p_breach": 0.0,
+   "p_halt": 0.8013,
+   "p_unresolved": 0.0,
+   "med_days_p1": 21.0,
+   "med_days_both": 44.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000117
+  },
+  "oos|guards_no_dd_halt|risk=0.25": {
+   "p_pass_p1": 0.8652,
+   "p_pass_both": 0.6701,
+   "p_breach": 0.0,
+   "p_halt": 0.0288,
+   "p_unresolved": 0.3011,
+   "med_days_p1": 207.0,
+   "med_days_both": 370.0,
+   "worst_day_p95": 0.026000000000000082,
+   "worst_day_max": 0.026000000000000113
+  },
+  "oos|guards_no_dd_halt|risk=0.5": {
+   "p_pass_p1": 0.8414,
+   "p_pass_both": 0.7087,
+   "p_breach": 0.0,
+   "p_halt": 0.2409,
+   "p_unresolved": 0.0504,
+   "med_days_p1": 101.0,
+   "med_days_both": 211.0,
+   "worst_day_p95": 0.026000000000000103,
+   "worst_day_max": 0.026000000000000117
+  },
+  "oos|guards_no_dd_halt|risk=0.75": {
+   "p_pass_p1": 0.7429,
+   "p_pass_both": 0.5741,
+   "p_breach": 0.0,
+   "p_halt": 0.4205,
+   "p_unresolved": 0.0054,
+   "med_days_p1": 55.0,
+   "med_days_both": 123.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000117
+  },
+  "oos|guards_no_dd_halt|risk=1.0": {
+   "p_pass_p1": 0.659,
+   "p_pass_both": 0.4505,
+   "p_breach": 0.0,
+   "p_halt": 0.5494,
+   "p_unresolved": 0.0001,
+   "med_days_p1": 35.0,
+   "med_days_both": 78.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000117
+  },
+  "oos|no_guards|risk=0.25": {
+   "p_pass_p1": 0.8269,
+   "p_pass_both": 0.6272,
+   "p_breach": 0.1352,
+   "p_halt": 0.0,
+   "p_unresolved": 0.2376,
+   "med_days_p1": 196.0,
+   "med_days_both": 352.0,
+   "worst_day_p95": 0.04210019914822886,
+   "worst_day_max": 0.061816283346777835
+  },
+  "oos|no_guards|risk=0.5": {
+   "p_pass_p1": 0.7435,
+   "p_pass_both": 0.4918,
+   "p_breach": 0.471,
+   "p_halt": 0.0,
+   "p_unresolved": 0.0372,
+   "med_days_p1": 84.0,
+   "med_days_both": 173.0,
+   "worst_day_p95": 0.05273877161815296,
+   "worst_day_max": 0.08302418046492677
+  },
+  "oos|no_guards|risk=0.75": {
+   "p_pass_p1": 0.6108,
+   "p_pass_both": 0.2934,
+   "p_breach": 0.7029,
+   "p_halt": 0.0,
+   "p_unresolved": 0.0037,
+   "med_days_p1": 45.0,
+   "med_days_both": 97.0,
+   "worst_day_p95": 0.05941960246568391,
+   "worst_day_max": 0.11057902055798054
+  },
+  "oos|no_guards|risk=1.0": {
+   "p_pass_p1": 0.4522,
+   "p_pass_both": 0.1537,
+   "p_breach": 0.846,
+   "p_halt": 0.0,
+   "p_unresolved": 0.0003,
+   "med_days_p1": 25.0,
+   "med_days_both": 57.0,
+   "worst_day_p95": 0.06613624766262845,
+   "worst_day_max": 0.11426720995655079
+  },
+  "full|guards|risk=0.25": {
+   "p_pass_p1": 0.8109,
+   "p_pass_both": 0.6079,
+   "p_breach": 0.0,
+   "p_halt": 0.2159,
+   "p_unresolved": 0.1762,
+   "med_days_p1": 204.0,
+   "med_days_both": 368.0,
+   "worst_day_p95": 0.026000000000000082,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards|risk=0.5": {
+   "p_pass_p1": 0.6159,
+   "p_pass_both": 0.4087,
+   "p_breach": 0.0,
+   "p_halt": 0.5913,
+   "p_unresolved": 0.0,
+   "med_days_p1": 70.0,
+   "med_days_both": 136.0,
+   "worst_day_p95": 0.0260000000000001,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards|risk=0.75": {
+   "p_pass_p1": 0.5099,
+   "p_pass_both": 0.2923,
+   "p_breach": 0.0,
+   "p_halt": 0.7077,
+   "p_unresolved": 0.0,
+   "med_days_p1": 34.0,
+   "med_days_both": 70.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards|risk=1.0": {
+   "p_pass_p1": 0.4576,
+   "p_pass_both": 0.2333,
+   "p_breach": 0.0,
+   "p_halt": 0.7667,
+   "p_unresolved": 0.0,
+   "med_days_p1": 22.0,
+   "med_days_both": 46.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards_no_dd_halt|risk=0.25": {
+   "p_pass_p1": 0.8564,
+   "p_pass_both": 0.6484,
+   "p_breach": 0.0,
+   "p_halt": 0.0261,
+   "p_unresolved": 0.3255,
+   "med_days_p1": 215.0,
+   "med_days_both": 382.0,
+   "worst_day_p95": 0.026000000000000082,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards_no_dd_halt|risk=0.5": {
+   "p_pass_p1": 0.8515,
+   "p_pass_both": 0.717,
+   "p_breach": 0.0,
+   "p_halt": 0.2161,
+   "p_unresolved": 0.0669,
+   "med_days_p1": 105.0,
+   "med_days_both": 219.0,
+   "worst_day_p95": 0.026000000000000103,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards_no_dd_halt|risk=0.75": {
+   "p_pass_p1": 0.7602,
+   "p_pass_both": 0.6,
+   "p_breach": 0.0,
+   "p_halt": 0.3931,
+   "p_unresolved": 0.0069,
+   "med_days_p1": 59.0,
+   "med_days_both": 129.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000117
+  },
+  "full|guards_no_dd_halt|risk=1.0": {
+   "p_pass_p1": 0.6859,
+   "p_pass_both": 0.4937,
+   "p_breach": 0.0,
+   "p_halt": 0.5059,
+   "p_unresolved": 0.0004,
+   "med_days_p1": 36.0,
+   "med_days_both": 83.0,
+   "worst_day_p95": 0.02600000000000011,
+   "worst_day_max": 0.02600000000000012
+  },
+  "full|no_guards|risk=0.25": {
+   "p_pass_p1": 0.8288,
+   "p_pass_both": 0.6168,
+   "p_breach": 0.1163,
+   "p_halt": 0.0,
+   "p_unresolved": 0.2669,
+   "med_days_p1": 205.0,
+   "med_days_both": 366.0,
+   "worst_day_p95": 0.04166799297949427,
+   "worst_day_max": 0.054286985841439574
+  },
+  "full|no_guards|risk=0.5": {
+   "p_pass_p1": 0.7516,
+   "p_pass_both": 0.4951,
+   "p_breach": 0.4552,
+   "p_halt": 0.0,
+   "p_unresolved": 0.0497,
+   "med_days_p1": 90.0,
+   "med_days_both": 184.0,
+   "worst_day_p95": 0.04896204861686314,
+   "worst_day_max": 0.08307319657904573
+  },
+  "full|no_guards|risk=0.75": {
+   "p_pass_p1": 0.6105,
+   "p_pass_both": 0.3035,
+   "p_breach": 0.6915,
+   "p_halt": 0.0,
+   "p_unresolved": 0.005,
+   "med_days_p1": 46.0,
+   "med_days_both": 98.0,
+   "worst_day_p95": 0.05852472588245821,
+   "worst_day_max": 0.10895404093087098
+  },
+  "full|no_guards|risk=1.0": {
+   "p_pass_p1": 0.4878,
+   "p_pass_both": 0.1873,
+   "p_breach": 0.8121,
+   "p_halt": 0.0,
+   "p_unresolved": 0.0006,
+   "med_days_p1": 27.0,
+   "med_days_both": 59.0,
+   "worst_day_p95": 0.07290318598468601,
+   "worst_day_max": 0.10999729321252706
+  }
+ },
+ "replay": {
+  "guards|risk=0.25": {
+   "p_pass_p1": 0.8108108108108109,
+   "p_pass_both": 0.6621621621621622,
+   "p_breach": 0.0,
+   "p_halt": 0.0,
+   "p_unresolved": 0.33783783783783783,
+   "med_days_p1": 181.0,
+   "med_days_both": 424.0,
+   "worst_day_p95": 0.024371829438315215,
+   "worst_day_max": 0.026000000000000027,
+   "starts": 148
+  },
+  "guards_no_dd_halt|risk=0.25": {
+   "p_pass_p1": 0.8108108108108109,
+   "p_pass_both": 0.6621621621621622,
+   "p_breach": 0.0,
+   "p_halt": 0.0,
+   "p_unresolved": 0.33783783783783783,
+   "med_days_p1": 181.0,
+   "med_days_both": 424.0,
+   "worst_day_p95": 0.024371829438315215,
+   "worst_day_max": 0.026000000000000027,
+   "starts": 148
+  },
+  "guards|risk=0.5": {
+   "p_pass_p1": 0.75,
+   "p_pass_both": 0.49324324324324326,
+   "p_breach": 0.0,
+   "p_halt": 0.35135135135135137,
+   "p_unresolved": 0.1554054054054054,
+   "med_days_p1": 68.0,
+   "med_days_both": 167.0,
+   "worst_day_p95": 0.026000000000000096,
+   "worst_day_max": 0.02600000000000011,
+   "starts": 148
+  },
+  "guards_no_dd_halt|risk=0.5": {
+   "p_pass_p1": 0.9256756756756757,
+   "p_pass_both": 0.7837837837837838,
+   "p_breach": 0.0,
+   "p_halt": 0.02027027027027027,
+   "p_unresolved": 0.19594594594594594,
+   "med_days_p1": 92.0,
+   "med_days_both": 222.0,
+   "worst_day_p95": 0.026000000000000096,
+   "worst_day_max": 0.02600000000000011,
+   "starts": 148
+  },
+  "guards|risk=0.75": {
+   "p_pass_p1": 0.5945945945945946,
+   "p_pass_both": 0.3918918918918919,
+   "p_breach": 0.0,
+   "p_halt": 0.527027027027027,
+   "p_unresolved": 0.08108108108108109,
+   "med_days_p1": 32.0,
+   "med_days_both": 86.5,
+   "worst_day_p95": 0.026000000000000103,
+   "worst_day_max": 0.02600000000000011,
+   "starts": 148
+  },
+  "guards_no_dd_halt|risk=0.75": {
+   "p_pass_p1": 0.831081081081081,
+   "p_pass_both": 0.6283783783783784,
+   "p_breach": 0.0,
+   "p_halt": 0.2702702702702703,
+   "p_unresolved": 0.10135135135135136,
+   "med_days_p1": 53.0,
+   "med_days_both": 127.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.02600000000000011,
+   "starts": 148
+  },
+  "guards|risk=1.0": {
+   "p_pass_p1": 0.5472972972972973,
+   "p_pass_both": 0.16891891891891891,
+   "p_breach": 0.0,
+   "p_halt": 0.7972972972972973,
+   "p_unresolved": 0.033783783783783786,
+   "med_days_p1": 24.0,
+   "med_days_both": 41.0,
+   "worst_day_p95": 0.026000000000000103,
+   "worst_day_max": 0.026000000000000113,
+   "starts": 148
+  },
+  "guards_no_dd_halt|risk=1.0": {
+   "p_pass_p1": 0.7567567567567568,
+   "p_pass_both": 0.47297297297297297,
+   "p_breach": 0.0,
+   "p_halt": 0.4797297297297297,
+   "p_unresolved": 0.0472972972972973,
+   "med_days_p1": 36.5,
+   "med_days_both": 100.0,
+   "worst_day_p95": 0.026000000000000106,
+   "worst_day_max": 0.026000000000000113,
+   "starts": 148
+  }
+ }
+}
