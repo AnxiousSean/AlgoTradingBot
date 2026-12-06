@@ -74,7 +74,7 @@ That would be the martingale-style behaviour GFT bans, and it risks Goat Guard.
 |---|---|---|
 | `DAILY SOFT` (−1.5% on the day) | no new entries until 17:00 NY | nothing |
 | `DAILY HARD` (−2.5%) | closed everything, waits for reset | check the other bots also stopped; GFT's limit is 4% for the whole account |
-| `TRADING HALTED: DRAWDOWN` (−6% from peak balance) | flat, stops for good | stop all bots; review with me before restarting. (Report: this rule costs ~12 points of pass probability. You may choose to replace it with deeper risk scaling.) |
+| `sizing ... (scale 0.75/0.50/0.25)` in ORDER lines | drawdown from peak balance −2/−4/−6%: risk cut automatically (no halt) | nothing; it scales back up as the balance makes new highs. If you see scale 0.25 for weeks, send me the logs |
 | `TRADING HALTED: FLOOR` (equity ≤ $23,250) | flat, stops for good | stop everything. GFT's hard floor is $22,500 |
 | `FLOATING LOSS ... Goat Guard backstop` | closed this bot's position | check all bots' open P&L; combined must stay < $500 |
 | `no trade for N days` | warning only (per bot) | make sure the ACCOUNT trades at least every 30 days |

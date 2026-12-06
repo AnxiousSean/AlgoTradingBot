@@ -33,8 +33,8 @@ CONFIG = dict(
     DAILY_SOFT_PCT=1.5,        # day loss (vs reset base) -> no new entries
     DAILY_HARD_PCT=2.5,        # day loss -> close everything, wait for next reset
     FLOOR_PCT=7.0,             # equity <= start*(1-7%) -> close everything, halt for good
-    DD_STEPS=((2.0, 0.75), (4.0, 0.5)),   # from peak balance: -2% -> risk x0.75, -4% -> x0.5
-    DD_HALT_PCT=6.0,           # from peak balance: -6% -> stop trading, alert
+    DD_STEPS=((2.0, 0.75), (4.0, 0.5), (6.0, 0.25)),  # from peak balance: -2% x0.75, -4% x0.5, -6% x0.25
+    DD_HALT_PCT=0.0,           # 0 = no drawdown halt (replaced by the -6% step above); FLOOR_PCT still applies
     FLOATING_LOSS_CAP_PCT=0.45,  # this bot's open loss >= 0.45% of start -> close (4 bots <= 1.8% < Goat Guard 2%)
     MAX_MARGIN_PCT=50.0,       # margin of all positions must stay below this % of equity
     NEWS_BLACKOUT_UTC=[        # paste weekly: "YYYY-MM-DD HH:MM" (UTC) red-folder releases
@@ -49,7 +49,7 @@ CONFIG = dict(
     HOLD_DAYS=1,               # 0 = exit same day, 1 = by end of next day, 2 = ...
     ENTRY_END_NY=(12, 0),      # pending entry cancelled at this New York time
     EXIT_NY=(16, 55),          # time exit (before GFT's 17:00 NY reset)
-    WEEKEND_MODE="trade",      # "trade" (crypto 24/7) or "flat" (no Sat/Sun days, flat Fri 16:55 NY)
+    WEEKEND_MODE="trade",      # "trade" = weekends too (confirmed for this account); "flat" = no Sat/Sun
     WARMUP_DAYS=30,            # completed days of data before the first trade
     USE_BRACKET=True,          # entry+stop as one bracket; False = stop placed after fill
     # ---- 4. platform / data ------------------------------------------------------
@@ -114,7 +114,7 @@ class PropGuard(object):
             self._halt("FLOOR equity_low %.2f <= %.2f" % (equity_low, self.start * (1 - c["FLOOR_PCT"] / 100.0)))
             action = "close_all"
         dd = (self.peak_balance - balance) / self.peak_balance * 100.0
-        if not self.halted and dd >= c["DD_HALT_PCT"]:
+        if not self.halted and c["DD_HALT_PCT"] > 0 and dd >= c["DD_HALT_PCT"]:
             self._halt("DRAWDOWN %.2f%% from peak balance %.2f" % (dd, self.peak_balance))
             action = "close_all"
         tgt = c["PHASE_TARGET_PCT"]

@@ -49,7 +49,7 @@ def daily_table(trades_by_sym, recs_by_sym, days, paths=None):
     return pd.DataFrame({"dE": eq - eq_prev, "low": low_rel, "dBal": real}, index=days)
 
 
-def simulate_paths(dE, low, dBal, risk_pct, target_pct, guard=True, phases=(8.0, 6.0), max_days=None, dd_halt=True):
+def simulate_paths(dE, low, dBal, risk_pct, target_pct, guard=True, phases=(8.0, 6.0), max_days=None, dd_halt=True, deep_step=False):
     """Vectorised over paths. Inputs are (P, T) arrays in R units.
     Returns dict of outcome arrays per path."""
     P, T = dE.shape
@@ -68,6 +68,8 @@ def simulate_paths(dE, low, dBal, risk_pct, target_pct, guard=True, phases=(8.0,
         base = np.maximum(bal, eq)
         dd = (peak - bal) / peak
         scale = np.where(dd >= 0.04, 0.5, np.where(dd >= 0.02, 0.75, 1.0))
+        if deep_step:
+            scale = np.where(dd >= 0.06, 0.25, scale)
         r = bal * risk_pct / 100.0 * scale
         lowd = eq + low[:, t] * r
         eq_end = eq + dE[:, t] * r

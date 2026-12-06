@@ -7,6 +7,8 @@
 | Account size | **$25,000** |
 | Platform | TradeLocker (Studio bots), run on your own computer, no VPS/VPN |
 | Bot defaults | `ACCOUNT_START=25000`, `PHASE_TARGET_PCT=0`, `RISK_PCT=0.3` × 4 coins |
+| Drawdown rule | **no halt**: risk ×0.75 at −2%, ×0.5 at −4%, ×0.25 at −6% from peak balance; hard stop only at the $23,250 floor (decided 2026-12-06) |
+| Weekends | **trades weekends** (`WEEKEND_MODE="trade"`, confirmed 2026-12-06) |
 
 ## Funded rules that matter (from GFT_RULES.md)
 - Daily loss 4% of the day's base (higher of balance/equity at 17:00 NY) → about $1,000.
@@ -24,17 +26,16 @@
 - No trade for 30 days = breach.
 
 ## Funded expectations (Monte Carlo, 2024–2026 out-of-sample blocks, 12 months, 0.3% risk)
-| | with −6% halt | scaling only (no halt) |
+| | deployed: scaling 2/4/6%, no halt | old: halt at −6% |
 |---|---|---|
 | P(breach) | 0% | 0% |
-| P(PropGuard stops trading in the year) | 27% | 3% |
-| Median 12-month return | +9% (~$2,250) | +10% (~$2,400) |
-| 10th percentile | −3% | −2% |
-| P(losing year) | 20% | 15% |
+| P(bot stops in the year) (floor $23,250) | 1.6% | 27% |
+| Median 12-month return | +9.6% (~$2,400) | +9% |
+| 10th percentile | −2.1% | −3.3% |
+| P(losing year) | 16% | 20% |
 Before the profit split. Source: `research/run_funded.py`.
 
 ## Still unknown (please tell me)
 1. Purchase date (60 s vs 120 s minimum hold; news cap 3% vs 1%; 3 vs 4 payout days).
 2. Goat Guard account, or the 1% floating-loss add-on? With the add-on: `RISK_PCT=0.2`.
-3. Does GFT's TradeLocker trade crypto on weekends? If not: `WEEKEND_MODE="flat"`.
-4. TradeLocker instrument info for BTCUSD/ETHUSD/SOLUSD/XRPUSD: contract size, lot step, min lot.
+3. TradeLocker instrument info for BTCUSD/ETHUSD/SOLUSD/XRPUSD: contract size, lot step, min lot.
