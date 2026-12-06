@@ -1,5 +1,7 @@
 # GFT 2-Step GOAT — rules as verified on help.goatfundedtrader.com (2026-11-26)
 
+> **Update 2026-12-06: account is FUNDED, $25,000.** Evaluation-only rows are history now; see ACCOUNT.md.
+
 Sources: help.goatfundedtrader.com/2-step-goat.html (updated 25 Nov 2026),
 /trading-rules.html, /platforms.html, /goat-guard.html.
 Caveat: long pages were read via an extracted summary; re-check exact wording

@@ -1,4 +1,4 @@
-# RUNBOOK — PDB breakout bots on TradeLocker Studio (GFT 2-Step GOAT, $5,000)
+# RUNBOOK — PDB breakout bots on TradeLocker Studio (GFT **funded $25,000** account — see ACCOUNT.md)
 
 Files: `tradelocker_bot_BTCUSD.py`, `…_ETHUSD.py`, `…_SOLUSD.py`, `…_XRPUSD.py`, one bot per coin.
 They are generated from `bot/pdb_bot.py` by `tools/make_studio_bots.py`. Edit the source
@@ -19,18 +19,16 @@ Open the file and edit the `CONFIG` block at the top. Change nothing below it.
 | `BAR_TIME_IS_OPEN` | probe bar timestamps | True |
 | `CONTRACT_SIZE`, `LOT_STEP`, `MIN_LOT` | TradeLocker → instrument info for each coin (units per 1 lot) | 1 / 0.01 / 0.01 |
 | `USE_BRACKET` | probe: did buy_bracket/sell_bracket work? If not, set False | True |
-| `ACCOUNT_START` | probe: getvalue() at the start (5000 = account; otherwise the bot's "margin" setting) | 5000 |
+| `ACCOUNT_START` | probe: getvalue() at the start (25000 = account; otherwise the bot's "margin" setting) | 25000 |
 | `LEVERAGE` | GFT crypto 1:2 | 2 |
 
-**BTC warning:** if the minimum BTC lot is 0.01 BTC, one minimum lot risks about $26 at a
-typical stop, more than the $15 budget at 0.3%. The BTC bot then skips most days
-("sizing: min lot" in the log). That's safe. The other three coins carry the portfolio
-(3-coin results: PF 1.31, P(pass both) ≈ 63% at 0.3%).
+**BTC on $25k:** at 0.3% risk ($75), a 0.01-BTC lot risks ~$26, so BTC trades normally
+(lots round down, so a typical BTC trade risks ~$61).
 
 ## 2. Backtest in Studio
 1. TradeLocker desktop → **Studio** → new strategy → clear the code pane → paste the whole file.
 2. **Backtest**: instrument = the coin in the file name, resolution **5 minutes** (the research
-   resolution; 15 m also works but run a parity check first), margin **5000**.
+   resolution; 15 m also works but run a parity check first), margin **25000**.
 3. **Start date at least 45 days before the period you want to judge.** The bot needs
    30 completed days to build its daily ATR and EMA20 before it trades.
 4. Compare with the local run of the same coin and dates:
@@ -59,16 +57,17 @@ typical stop, more than the $15 budget at 0.3%. The BTC bot then skips most days
    The bot won't open a trade from 15 min before to 15 min after each release. A pending
    entry is cancelled and re-placed afterwards only if price hasn't crossed the level yet.
 
-## 5. Phase changes
-| When | Change in every bot |
+## 5. Account settings (you are FUNDED, $25,000)
+| Situation | Setting in every bot |
 |---|---|
-| Phase 1 | `PHASE_TARGET_PCT=8.0` |
-| Phase 1 passed (the bot logs `ALERT ... TARGET reached` and goes flat) | wait for GFT to issue the Phase 2 account, then `PHASE_TARGET_PCT=6.0`, `ACCOUNT_START` = new start |
-| Funded | `PHASE_TARGET_PCT=0`. Keep `RISK_PCT` ≤ 0.3 with 4 coins: combined open loss must stay below Goat Guard's 2% floating-loss trigger (4 × 0.3% = 1.2%) |
-| You bought the 1% floating-loss add-on | `RISK_PCT=0.2` and at most 4 bots (4 × 0.2% = 0.8% < 1%) |
+| Funded (current) | `ACCOUNT_START=25000`, `PHASE_TARGET_PCT=0`, `RISK_PCT=0.3`, `FLOATING_LOSS_CAP_PCT=0.45` |
+| Never raise risk above 0.45% with 4 bots | 4 × 1.04R worst trade × risk must stay < 2% (Goat Guard) |
+| Account has the 1% floating-loss add-on | `RISK_PCT=0.2`, `FLOATING_LOSS_CAP_PCT=0.22` |
+| A future evaluation (new account) | `PHASE_TARGET_PCT=8` then `6`, `ACCOUNT_START` = that account's size |
 
-Profitable days: GFT needs 3 days with ≥ +0.5% ($25) realized. The bot doesn't force them;
-with this strategy they come naturally long before the 8% target.
+Payout days: GFT counts a day with ≥ $125 realized (0.5% of $25k). At 0.3% risk expect about
+2 per month, so a payout cycle takes ~1.5–2 months. Never chase payout days with bigger size.
+That would be the martingale-style behaviour GFT bans, and it risks Goat Guard.
 
 ## 6. When a guard triggers (search the log for `GUARD` / `ALERT`)
 | Message | What the bot did | What you do |
@@ -76,8 +75,8 @@ with this strategy they come naturally long before the 8% target.
 | `DAILY SOFT` (−1.5% on the day) | no new entries until 17:00 NY | nothing |
 | `DAILY HARD` (−2.5%) | closed everything, waits for reset | check the other bots also stopped; GFT's limit is 4% for the whole account |
 | `TRADING HALTED: DRAWDOWN` (−6% from peak balance) | flat, stops for good | stop all bots; review with me before restarting. (Report: this rule costs ~12 points of pass probability. You may choose to replace it with deeper risk scaling.) |
-| `TRADING HALTED: FLOOR` (equity ≤ $4,650) | flat, stops for good | stop everything. GFT's hard floor is $4,500 |
-| `TRADING HALTED: TARGET reached` | flat, stops | request the next phase in the GFT dashboard |
+| `TRADING HALTED: FLOOR` (equity ≤ $23,250) | flat, stops for good | stop everything. GFT's hard floor is $22,500 |
+| `FLOATING LOSS ... Goat Guard backstop` | closed this bot's position | check all bots' open P&L; combined must stay < $500 |
 | `no trade for N days` | warning only (per bot) | make sure the ACCOUNT trades at least every 30 days |
 | `ERROR refusing opposite position` | blocked a hedge | stop the bots and send me the log |
 

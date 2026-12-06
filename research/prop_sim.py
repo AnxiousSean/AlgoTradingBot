@@ -100,7 +100,8 @@ def simulate_paths(dE, low, dBal, risk_pct, target_pct, guard=True, phases=(8.0,
             # next phase: fresh account
             bal = np.where(nxt, START, bal); eq = np.where(nxt, START, eq); peak = np.where(nxt, START, peak)
             pdays = np.where(nxt, 0, pdays); start_t = np.where(nxt, t + 1, start_t)
-    return dict(phases_passed=res_phase, status=status, days_p1=days_p1, days_all=days_all, worst_day=worst_day)
+    return dict(phases_passed=res_phase, status=status, days_p1=days_p1, days_all=days_all, worst_day=worst_day,
+                final_eq=eq, final_bal=bal, peak=peak)
 
 
 def block_bootstrap(table, n_paths, horizon, rng, bmin=5, bmax=10):

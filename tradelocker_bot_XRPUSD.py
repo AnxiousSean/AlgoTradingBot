@@ -27,14 +27,15 @@ CONFIG = dict(
     MIN_LOT=0.01,
     LEVERAGE=2.0,              # GFT crypto evaluation leverage 1:2 (forex 1:100)
     # ---- 2. PropGuard -------------------------------------------------------
-    ACCOUNT_START=5000.0,      # initial account size (GFT max loss is static from this)
+    ACCOUNT_START=25000.0,     # initial account size: GFT FUNDED $25,000 (max loss is static from this)
     RISK_PCT=0.3,              # % of current balance risked per trade (0.3 = all research gates pass)
-    PHASE_TARGET_PCT=8.0,      # 8 for Phase 1, 6 for Phase 2, 0 = funded (no lock)
+    PHASE_TARGET_PCT=0.0,      # 0 = funded (no target lock); 8 / 6 only for evaluation phases
     DAILY_SOFT_PCT=1.5,        # day loss (vs reset base) -> no new entries
     DAILY_HARD_PCT=2.5,        # day loss -> close everything, wait for next reset
     FLOOR_PCT=7.0,             # equity <= start*(1-7%) -> close everything, halt for good
     DD_STEPS=((2.0, 0.75), (4.0, 0.5)),   # from peak balance: -2% -> risk x0.75, -4% -> x0.5
     DD_HALT_PCT=6.0,           # from peak balance: -6% -> stop trading, alert
+    FLOATING_LOSS_CAP_PCT=0.45,  # this bot's open loss >= 0.45% of start -> close (4 bots <= 1.8% < Goat Guard 2%)
     MAX_MARGIN_PCT=50.0,       # margin of all positions must stay below this % of equity
     NEWS_BLACKOUT_UTC=[        # paste weekly: "YYYY-MM-DD HH:MM" (UTC) red-folder releases
         # "2026-12-05 13:30",
@@ -121,6 +122,11 @@ class PropGuard(object):
             self.target_hit = True
             self._halt("TARGET reached: balance %.2f >= %.2f -- request next phase" % (
                 balance, self.start * (1 + tgt / 100.0)))
+            action = "close_all"
+        open_loss = (balance - equity_low) / self.start * 100.0
+        if open_loss >= c["FLOATING_LOSS_CAP_PCT"]:
+            self.log("GUARD", "FLOATING LOSS %.2f%% of start >= %.2f%%: closing (Goat Guard backstop)" % (
+                open_loss, c["FLOATING_LOSS_CAP_PCT"]))
             action = "close_all"
         if not self.day_halted and day_loss >= c["DAILY_HARD_PCT"]:
             self.day_halted = True
