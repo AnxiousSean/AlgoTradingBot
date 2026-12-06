@@ -120,8 +120,9 @@ SETTINGS = dict(
     ORB_VOL_FILTER=True,             # only trade when the market is busier than usual:
                                      # daily ATR(14) as % of price >= its median of the
     ORB_VOL_LOOKBACK_DAYS=252,       # ... last 252 trading days (about one year)
-    ORB_VOL_MIN_HISTORY=60,          # until 60 days of history exist, use the fixed value below
-    ORB_VOL_FALLBACK_ATR_PCT=1.8,    # fixed threshold for the first days (NAS100 median late 2026)
+    ORB_VOL_MIN_HISTORY=20,          # median of the history so far once 20 days exist (it grows
+                                     # to the full 252 days); before that the fixed value below
+    ORB_VOL_FALLBACK_ATR_PCT=1.8,    # fixed threshold for the first days only
     RANDOM_DIRECTION=False,          # True = random direction (same days, same brackets)
     RANDOM_SEED=42,
 
