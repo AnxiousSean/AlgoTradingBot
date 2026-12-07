@@ -1,6 +1,6 @@
 # PLATFORM_NOTES — TradeLocker Studio
 
-Status: **Phase 0: EURUSD H1 probe done (2026-12-07); probe v3 pending (gaps, USDJPY/cross conversion).**
+Status: **Phase 0 complete (2026-12-07).** Probes: EURUSD H1 (v2), USDJPY H1 and EURGBP M15 (v3). Items that only a live/demo run can answer are listed in §5.
 Items marked ❓ are unknown until `probe_bot.py` has been run in Studio on **EURUSD H1**
 and its log pasted back. Every later design decision must respect what is recorded here.
 The probe was never run in Studio during the earlier crypto work, so nothing in §2 is
@@ -54,8 +54,8 @@ Do **not** disable the code checks. We stay inside whatever Studio allows.
 |---|---|---|
 | 2026-12-07 | "Security policy violated in strategy — Import of modules is not allowed: ['sys', 'zoneinfo']; Use of functions is not allowed: ['getattr' ×13]" | probe v2: removed both imports and every getattr() |
 
-## 2. Probe results — EURUSD H1, 2024-01-01 → 06-30, probe v2 (Studio release 3.21.48, 2026-12-07)
-Raw excerpt: `probe_logs/2026-12-07_EURUSD_H1_v2_excerpt.txt`. ✅ = confirmed in Studio, ❓ = still open.
+## 2. Probe results — EURUSD H1 (v2), USDJPY H1 + EURGBP M15 (v3), Studio release 3.21.48, 2026-12-07
+Raw excerpts: `probe_logs/`. ✅ = confirmed in Studio, ❓ = still open.
 
 | Question | Studio answer | Design consequence |
 |---|---|---|
@@ -68,15 +68,15 @@ Raw excerpt: `probe_logs/2026-12-07_EURUSD_H1_v2_excerpt.txt`. ✅ = confirmed i
 | Price side | ✅ `data_side=bid`: candles are BID prices | longs are entered and shorts exited at the ask in reality → spread cost not in Studio backtests |
 | Costs in Studio backtest | ✅ commission **0**, no spread (buys fill at bid), no slippage, no swap | **Studio ROI is cost-free and optimistic.** Use Studio only for parity of trade logic; costs live in the local harness |
 | Fills | ✅ market orders fill at the **next bar's open**; limit fills at the limit price | same as local Backtrader → parity possible |
-| Weekend / small gaps | ⚠️ last Friday bar is stamped **23:59 (bar 23:00–24:00 UTC)** every week, although FX closes 21:00/22:00 UTC; plus 26 gaps of 3–4 h inside weeks | ❓ probe v3 prints those bars and gaps. Until then: no entries after Fri 17:00 UTC, flat by 20:00 UTC (rule already in the brief) |
+| Weekend / gaps | ✅ **No gaps inside the week.** Every "small gap" is on Friday: the **last bar of the week is relabelled to Fri 23:59:59**. H1: bars run to the 20:00–21:00 bar (winter) / 19:00–20:00 (summer), then the final hour is stamped 23:59. M15: same, to 21:30–21:45 / 20:30–20:45. Its prices continue the previous bar (real data, wrong stamp) | never use the Friday 23:59 stamp as a real time; entries stop Fri 17:00 UTC and positions are flat by 20:00 UTC, so the bot never acts on that bar. Week opens Sun 21:00/22:00 UTC = 17:00 New York |
 | `size` meaning | ✅ **LOTS.** size 0.01 → exec_value 1097.54 = 0.01 × 100,000 × 1.09754; P&L 13.3 pips × 0.01 lot = $1.33 | risk sizing in lots, `lot_size` 100,000 |
 | Lot step / min / max | ✅ lot_step 0.01 (min 0.01), **max 50 lots per order**, tick 0.00001 | round lots DOWN to 0.01; cap at 50 |
-| Instrument info in code | ✅ feed has `lot_size, lot_step, tick_size, instrument, instrument_id, trade_session`; comminfo `p.lot_size, p.lot_step, p.tick_size, p.leverage, p.currency_conversion_feed`, `get_exposure_per_lot()` | read from `broker.getcommissioninfo(data).p` with CONFIG fallback (probe v3 checks direct reads) |
+| Instrument info in code | ✅ direct reads work: `data.lot_size` 100000, `data.lot_step` 0.01, `data.tick_size` (1e-05, JPY 0.001), `data.instrument_id`, `data.trade_session` (timeZone America/New_York, holiday list); `comminfo.get_exposure_per_lot(price)` = 100,000 units | bot reads these with CONFIG fallbacks |
 | Leverage / margin | ✅ comminfo leverage **50** (funded 1:50): margin = notional / 50 (0.01 lot EURUSD → $21.95). The Studio "margin" field (25000) = starting cash **and** max total margin | margin check < 50% of equity, computed as Σ notional/50 |
 | `getvalue()` | ✅ **equity incl. open P&L** (d value / d(size·price) = 100,000) | daily guard, floor, Goat Guard use `getvalue()` |
 | `getcash()` | ✅ **balance minus margin in use** (drops by $21.95 on a 0.01-lot open), so NOT the balance | balance = start + Σ closed `trade.pnlcomm`, tracked by the bot |
-| P&L currency | ✅ EURUSD: USD. ❓ USDJPY / crosses: converted through `currency_conversion_feed`? (probe v3) | pip value per pair from probe v3 |
-| Order types | ✅ Market, Limit, Stop. ❌ **StopTrail rejected** ("Only Market, Limit, Stop orders are supported") | chandelier trail done in `next()`: cancel + replace the stop each bar |
+| P&L / margin currency | ✅ **Everything is in USD (account currency).** USDJPY: P&L multiplier = 100,000 / USDJPY (≈ 689 at 145), 0.01 lot = $1,000 notional = $20 margin. EURGBP: multiplier ≈ 100,000 × GBPUSD (126,800–128,600 in Mar 2024), so a GBPUSD rate is used internally even though the conversion-feed label says EURGBP; 0.01 lot = $1,085 notional (in USD via EURUSD) | pip value per lot in USD: USD-quoted pairs $10; JPY pairs 1000 / USDJPY; crosses 10 × (quote→USD rate). Bot: CONFIG `QUOTE_USD_MODE` = `usd` / `invert` / `rate`, and after each fill it re-measures the rate from `exec_value` |
+| Order types | ✅ Market, Limit, **Stop entry fills at its price** (USDJPY), bracket OCO works both ways (stop hit → TP cancelled; TP hit → stop cancelled). ❌ StopTrail rejected | trail in `next()`. Note: stops fill exactly at the stop price, even after gaps → Studio is optimistic on gap losses |
 | Prices not on tick grid | ✅ auto-rounded with a WARNING | bot rounds prices to `tick_size` itself |
 | cancel() | ✅ works | |
 | buy_bracket / sell_bracket | ✅ work: 3 orders, stop leg filled, TP leg auto-cancelled (OCO) | brackets usable for entry + stop + TP |
@@ -86,7 +86,7 @@ Raw excerpt: `probe_logs/2026-12-07_EURUSD_H1_v2_excerpt.txt`. ✅ = confirmed i
 | Indicators | ✅ EMA, SMA, ATR, ADX, DMI, BollingerBands, Highest, Lowest, RSI, MACDHisto, CrossOver, Stochastic. `MACD` has **no** `.histo` | use built-ins; note warm-up crash pitfall below |
 | Data feeds | ✅ 1 feed; `resampledata` exists on cerebro but the strategy can't add feeds | H4 logic: run Studio at 4H resolution, or build H4 bars from H1 inside the bot |
 | `add_timer` | ✅ available | |
-| Warm-up | ✅ first `next()` at bar 199 (EMA200); `num_prefill_candles` param exists on the feed | live history preload ❓ (demo test) |
+| Warm-up | ✅ backtest starts at the chosen start date with no extra history (`first_candle_dt` = start); first `next()` after the longest indicator (bar 199 for EMA200). `num_prefill_candles` = None | backtests must start ≥ 1 month before the period of interest; live preload ❓ |
 | Default sizer | log says `TLLotSizer`; `getsizer()` says FixedSize(1) | bot always passes `size=` explicitly |
 | Log clock | Studio's own `[STRATEGY]` lines are in your **PC's local time (−08:00)**; PROBE lines are UTC | read bot logs by the UTC stamp |
 
@@ -108,12 +108,18 @@ Raw excerpt: `probe_logs/2026-12-07_EURUSD_H1_v2_excerpt.txt`. ✅ = confirmed i
 ## 4. Open questions for the user / GFT / TradeLocker
 See `GFT_RULES.md` §Open questions.
 
-## 5. Settled by the probe (were assumptions for the crypto bots)
+## 5. Settled by the probe
 | Item | Value |
 |---|---|
 | `DATA_UTC_OFFSET_HOURS` | 0 (UTC) |
-| `BAR_TIME_IS_OPEN` | False: stamp = bar close − 1 ms |
-| `USE_BRACKET` | True (works; OCO) |
-| size | lots, 100,000 units, step 0.01, max 50 |
-| equity | `getvalue()`; balance tracked from closed trades |
-| Still open | Friday 23:00 bar and 3–4 h gaps; P&L conversion for USDJPY/crosses; live warm-up history; live hedge vs netting |
+| `BAR_TIME_IS_OPEN` | False: stamp = bar close − 1 ms; last bar of the week stamped Fri 23:59 |
+| `USE_BRACKET` | True (works; OCO both ways) |
+| size | lots, 100,000 units, step 0.01, max 50 per order |
+| equity | `getvalue()`; balance tracked from closed trades (`getcash()` excludes margin) |
+| P&L currency | USD for every pair (platform converts) |
+
+### Still open: only a live/demo run can answer (Phase 4/5)
+1. Live history preload: does a launched bot get past candles at once, or wait ~200 bars?
+2. Live netting vs hedging: does an opposite-side order close the position, or open a second one? (The bot never sends one; this is a safety check.)
+3. Real commission and spread on GFT fills (compare to the Studio cost-free numbers).
+4. Whether `print()` output is visible while a bot runs live, and where.

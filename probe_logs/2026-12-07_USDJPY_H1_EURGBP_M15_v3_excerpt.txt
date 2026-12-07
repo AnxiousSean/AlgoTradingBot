@@ -1,0 +1,39 @@
+# TradeLocker Studio probe v3 runs, pasted by the user 2026-12-07 (excerpt of the key lines, verbatim)
+## USDJPY.X H1 2024-01-01 -> 2024-06-30, margin 25000
+Using configuration: symbolName='USDJPY.X' symbolId=6942 resolution=<ResolutionType.HOUR_1: '1H'> commission=0.0 ... margin=25000.0 ... leverage=1.0
+PROBE|FACT|inst_feed.lot_size = 100000.0
+PROBE|FACT|inst_feed.lot_step = 0.01
+PROBE|FACT|inst_feed.tick_size = 0.001
+PROBE|FACT|inst_feed.instrument_id = 6336
+PROBE|FACT|inst_feed.trade_session = timeZone='America/New_York' blockTrading=False holidays=[TradeSessionHoliday(date=datetime.date(2026, 8, 28), ...), TradeSessionHoliday(date=datetime.date(2026, 12, 25), name='Christmas Day', ...
+PROBE|FACT|inst_feed.first_candle_dt = 2024-01-01 22:00:00+00:00
+PROBE|FACT|inst_comminfo.conversion_feed_name = USDJPY.X_60_Minutes
+PROBE|FACT|inst_comminfo.get_exposure_per_lot(price) = 100000.0
+PROBE|FACT|inst_broker.get_leverage() = 1.0
+PROBE|ORDER|2024-01-12 06:59:59.999000 ref=1 BUY_MKT_0.01 Buy Market req_size=0.0100 req_price=145.24800 status=Completed | exec_size=0.0100 exec_price=145.24900 exec_value=1000.8475 exec_comm=0.0000 exec_margin=None | pos_after=0.0100 value=24999.15 cash=24979.98
+PROBE|TRADE|2024-01-12 10:59:59.999007 CLOSED entry=145.24900 exit=145.13300 pnl=-0.7992 pnlcomm=-0.7992 barlen=4 implied_multiplier=688.97
+PROBE|EDGE|2024-01-05 20:59:59.999004 Fri O=144.66000 H=144.76100 L=144.62400 C=144.74400 V=3829
+PROBE|GAP_SMALL|180 min: before=2024-01-05 20:59:59.999004 Fri V=3829  after=2024-01-05 23:59:59.998994 Fri
+PROBE|EDGE|2024-01-05 23:59:59.998994 Fri O=144.74400 H=144.78500 L=144.54100 C=144.58200 V=1992
+PROBE|GAP|gap of 47.0 h: last bar before=2024-01-05 23:59:59.998994 (Fri)  first bar after=2024-01-07 22:59:59.999007 (Sun)
+PROBE|GAP_SMALL|240 min: before=2024-03-15 19:59:59.999007 Fri V=2069  after=2024-03-15 23:59:59.998994 Fri
+PROBE|SUMMARY|bar_spacing_minutes(top5)=60m:3044, 2760m:16, 240m:16, 180m:10, 2820m:9
+PROBE|SUMMARY|equity_check_ratios = [675.7, 676.3, 676.4]
+PROBE|SUMMARY|implied_multiplier_list = [688.97, 689.83, 685.93, 681.86, 678.75, 677.61, 677.64, 676.96]
+PROBE|SUMMARY|step_stop_entry = BUY_STOP+5bp:Completed CLOSE():Completed
+PROBE|SUMMARY|step_buy_bracket = BUY_BRACKET_MAIN:Completed BUY_BRACKET_STOP:Canceled BUY_BRACKET_TP:Completed
+(every GAP_SMALL in this run is a Friday: 180 min before 10 Mar 2024, 240 min after)
+
+## EURGBP.X M15 2024-03-01 -> 2024-04-30, margin 25000
+PROBE|FACT|inst_feed.tick_size = 1e-05
+PROBE|FACT|inst_comminfo.conversion_feed_name = EURGBP.X_15_Minutes
+PROBE|ORDER|2024-03-05 02:14:59.999004 ref=1 BUY_MKT_0.01 Buy Market req_size=0.0100 req_price=0.85491 status=Completed | exec_size=0.0100 exec_price=0.85490 exec_value=1084.7484 exec_comm=0.0000 exec_margin=None | pos_after=0.0100 value=25000.15 cash=24978.31
+PROBE|TRADE|2024-03-05 03:14:59.999000 CLOSED entry=0.85490 exit=0.85527 pnl=0.4694 pnlcomm=0.4694 barlen=4 implied_multiplier=126861.00
+PROBE|EDGE|2024-03-01 21:44:59.999004 Fri O=0.85620 H=0.85643 L=0.85615 C=0.85638 V=476
+PROBE|GAP_SMALL|135 min: before=2024-03-01 21:44:59.999004 Fri V=476  after=2024-03-01 23:59:59.998994 Fri
+PROBE|EDGE|2024-03-01 23:59:59.998994 Fri O=0.85638 H=0.85659 L=0.85594 C=0.85594 V=263
+PROBE|GAP_SMALL|195 min: before=2024-03-15 20:44:59.999007 Fri V=168  after=2024-03-15 23:59:59.998994 Fri
+PROBE|SUMMARY|bar_spacing_minutes(top5)=15m:4009, 2715m:8, 195m:6, 135m:2, 2775m:1
+PROBE|SUMMARY|week_open_bar_times=Sun 21:14 x8, Sun 22:14 x1
+PROBE|SUMMARY|implied_multiplier_list = [126861.0, 126768.0, 127239.0, 127265.0, 127605.0, 128563.0, 128546.0]
+PROBE|SUMMARY|step_sell_bracket = SELL_BRACKET_MAIN:Completed SELL_BRACKET_STOP:Canceled SELL_BRACKET_TP:Completed
