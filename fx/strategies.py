@@ -421,3 +421,131 @@ class LondonBreakout(GuardedStrategy):
         # the other side's entry must not stay alive once one side filled (OCO handles it; double-check)
         if self.bar_end().hour >= 20:
             self.flatten("end of day")
+
+
+# ==================================================================== second round: H4, multi-day holds
+# Daily-scale lookbacks are expressed in H4 bars (6 per trading day) so no daily-candle alignment is
+# needed in Studio. All positions end by the Friday weekend rule at the latest.
+BARS_PER_DAY = 6
+
+
+def _week_key(bar_start):
+    """FX week key: Sunday-evening H4 bars belong to the following Monday's week."""
+    return (bar_start + dt.timedelta(hours=4)).isocalendar()[:2]
+
+
+class WeeklyMomentum(GuardedStrategy):
+    """E) Time-series momentum, one trade a week. At the bar ending Monday 08:00 UTC: direction =
+    sign of the return over the last lookback_d days. Stop stop_atr x ATR(14, H4). Exit: stop or the
+    Friday weekend rule. No re-entry in the same week."""
+    TUNABLE = ("lookback_d", "stop_atr")
+    params = (("lookback_d", 60), ("stop_atr", 6.0), ("entry_hour", 8))
+
+    def __init__(self):
+        super().__init__()
+        self.n = self.p.lookback_d * BARS_PER_DAY
+        self.past = self.data.close(-self.n)          # forces the warm-up to cover the lookback
+        self.atr = bt.ind.ATR(self.data, period=14)
+        self.done_week = None
+
+    def signal(self):
+        E = self.bar_end()
+        if E.weekday() != 0 or E.hour != self.p.entry_hour:
+            return
+        wk = _week_key(self.bar_start())
+        if self.done_week == wk:
+            return
+        self.done_week = wk
+        px, old = self.data.close[0], self.past[0]
+        side = 1 if px > old else (-1 if px < old else 0)
+        if not side:
+            return
+        stop = px - side * self.p.stop_atr * self.atr[0]
+        lots = self.size_trade(px, stop)
+        if self.check_entry(lots, px):
+            self.market_entry(side, stop, [(lots, None)], {"mom": round(px / old - 1, 4)})
+
+
+class TrendRSI2(GuardedStrategy):
+    """F) Pullback inside a trend. Trend: close above (below) SMA(trend_n H4 bars). Setup/trigger: RSI(2)
+    below rsi_th (above 100 - rsi_th) on the closed bar. Stop stop_atr x ATR(14). Exit: close back
+    beyond SMA(5), time_bars bars in the trade, or the weekend rule."""
+    TUNABLE = ("rsi_th", "trend_n", "stop_atr", "time_bars")
+    params = (("rsi_th", 10.0), ("trend_n", 200), ("stop_atr", 3.0), ("time_bars", 12))
+
+    def __init__(self):
+        super().__init__()
+        d = self.data
+        self.trend = bt.ind.SMA(d.close, period=self.p.trend_n)
+        self.fast = bt.ind.SMA(d.close, period=5)
+        self.rsi = bt.ind.RSI(d.close, period=2, safediv=True)
+        self.atr = bt.ind.ATR(d, period=14)
+
+    def signal(self):
+        d = self.data
+        if d.close[0] > self.trend[0] and self.rsi[0] < self.p.rsi_th:
+            side = 1
+        elif d.close[0] < self.trend[0] and self.rsi[0] > 100 - self.p.rsi_th:
+            side = -1
+        else:
+            return
+        px = d.close[0]
+        stop = px - side * self.p.stop_atr * self.atr[0]
+        lots = self.size_trade(px, stop)
+        if self.check_entry(lots, px):
+            self.market_entry(side, stop, [(lots, None)], {"rsi": round(self.rsi[0], 1)})
+
+    def manage(self):
+        if self.bars_in_trade() >= self.p.time_bars:
+            self.flatten("time stop")
+            return
+        side = 1 if self.position.size > 0 else -1
+        if (side > 0 and self.data.close[0] > self.fast[0]) or (side < 0 and self.data.close[0] < self.fast[0]):
+            self.flatten("back above/below SMA5")
+
+
+class WeekRangeBreakout(GuardedStrategy):
+    """G) Breakout of the previous FX week's range. A close beyond last week's high (low) plus
+    buf_atr x ATR(14) -> enter, at most one entry a week. With filt=1 only breakouts in the direction
+    of the 60-day return are taken. Stop stop_atr x ATR(14). Exit: stop or the weekend rule."""
+    TUNABLE = ("buf_atr", "stop_atr", "filt")
+    params = (("buf_atr", 0.0), ("stop_atr", 3.0), ("filt", 0), ("filt_d", 60))
+
+    def __init__(self):
+        super().__init__()
+        self.atr = bt.ind.ATR(self.data, period=14)
+        self.past = self.data.close(-self.p.filt_d * BARS_PER_DAY)
+        self.wk = None
+        self.cur_hi = self.cur_lo = None
+        self.prev_hi = self.prev_lo = None
+        self.traded_week = None
+
+    def next(self):
+        wk = _week_key(self.bar_start())
+        if wk != self.wk:
+            if self.wk is not None:
+                self.prev_hi, self.prev_lo = self.cur_hi, self.cur_lo
+            self.wk, self.cur_hi, self.cur_lo = wk, None, None
+        super().next()          # signal uses the previous week's range, then this bar joins this week's range
+        h, l = self.data.high[0], self.data.low[0]
+        self.cur_hi = h if self.cur_hi is None else max(self.cur_hi, h)
+        self.cur_lo = l if self.cur_lo is None else min(self.cur_lo, l)
+
+    def signal(self):
+        if self.prev_hi is None or self.traded_week == self.wk:
+            return
+        d, atr = self.data, self.atr[0]
+        if d.close[0] > self.prev_hi + self.p.buf_atr * atr:
+            side = 1
+        elif d.close[0] < self.prev_lo - self.p.buf_atr * atr:
+            side = -1
+        else:
+            return
+        if self.p.filt and (d.close[0] - self.past[0]) * side <= 0:
+            return
+        px = d.close[0]
+        stop = px - side * self.p.stop_atr * atr
+        lots = self.size_trade(px, stop)
+        if self.check_entry(lots, px):
+            self.traded_week = self.wk
+            self.market_entry(side, stop, [(lots, None)], {})

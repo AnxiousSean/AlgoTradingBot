@@ -4,7 +4,7 @@ Every run is one pair on its own $25k account with the full PropGuard EXCEPT the
 halts (-6% drawdown halt, account floor): those switch a strategy off for good and would hide
 whether it has an edge. The Phase 3 prop simulator applies them.
 
-    python -m fx.phase2 control | baseline | grid A|B|C | select
+    python -m fx.phase2 control | baseline | grid A..G | select [cands]
 Outputs: reports/fx/phase2/*.csv
 """
 import datetime as dt
@@ -34,6 +34,13 @@ CANDS = {
     "C": dict(cls="QuietMR", tf="M15", pairs=["EURGBP", "AUDCAD"], warm=30,
               grid=dict(bb_dev=[2.0, 2.2, 2.5], adx_max=[15, 20, 25], stop_atr=[1.0, 2.0, 3.0])),
     "D": dict(cls="LondonBreakout", tf="M15", pairs=MAJORS, warm=10, grid={}),
+    # second round (H4, multi-day holds)
+    "E": dict(cls="WeeklyMomentum", tf="H4", pairs=MAJORS, warm=365,
+              grid=dict(lookback_d=[20, 60, 120, 240], stop_atr=[4.0, 6.0, 9.0])),
+    "F": dict(cls="TrendRSI2", tf="H4", pairs=MAJORS, warm=150,
+              grid=dict(rsi_th=[5.0, 10.0, 20.0], trend_n=[100, 200, 400], stop_atr=[2.0, 3.0, 4.5], time_bars=[6, 12, 24])),
+    "G": dict(cls="WeekRangeBreakout", tf="H4", pairs=MAJORS, warm=80,
+              grid=dict(buf_atr=[0.0, 0.25, 0.5], stop_atr=[2.0, 3.0, 4.5], filt=[0, 1])),
 }
 
 
@@ -175,7 +182,7 @@ def plateau(cand):
 
 
 def cmd_select():
-    for cand in ("A", "B", "C"):
+    for cand in sys.argv[2:] or ("A", "B", "C"):
         if not os.path.exists(os.path.join(OUT, "grid_%s.csv" % cand)):
             continue
         s = plateau(cand)
