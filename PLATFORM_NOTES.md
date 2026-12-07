@@ -1,8 +1,35 @@
 # PLATFORM_NOTES — TradeLocker Studio
 
-Status: **Phase 0, waiting for probe results from Studio.** Items marked ❓ are
-unknown until `probe_bot.py` has been run in Studio and its log pasted back.
-Every later design decision must respect what is recorded here.
+Status: **Phase 0 (FX restart, 2026-12-07), waiting for probe results from Studio.**
+Items marked ❓ are unknown until `probe_bot.py` has been run in Studio on **EURUSD H1**
+and its log pasted back. Every later design decision must respect what is recorded here.
+The probe was never run in Studio during the earlier crypto work, so nothing in §2 is
+confirmed yet; the crypto bots relied on the assumptions in §5.
+
+## 0. How to run the probe (backtest only, never Launch)
+
+1. Open the TradeLocker **desktop app** on the Windows host (not the Kali VM, no VPN),
+   log in to a **demo** account if Studio offers one, else the GFT account. Open **Studio**.
+2. Create a new strategy, delete the template code, paste **all** of `probe_bot.py`, save
+   as `probe`. If Studio reports a code-check error, note its exact text, set
+   `RUN_IMPORT_TESTS = False` near the top, and save again.
+3. Backtest settings: instrument **EURUSD**, resolution **1 hour**, start **2024-01-01**,
+   end **2024-06-30** (≥ 3 months: fewer bars than EMA200's warm-up crash Backtrader),
+   margin/initial balance **5000**.
+4. Run the backtest. Open the log/console panel. Copy **every line containing `PROBE|`**
+   (at least everything from `PROBE SUMMARY` to `END SUMMARY`, plus `DATA`, `DATA_EXTRA`,
+   `BROKER_*`, `COMMINFO_EXTRA`, `DAY`, `HOLD`, `ORDER`, `GAP`, `STEP_ERR`) into a text file
+   `probe_log_EURUSD_H1.txt` and send it.
+5. Repeat once with resolution **15 minutes** (start 2024-03-01, end 2024-04-30) and once
+   on **USDJPY H1** (pip size 0.01). Save as `probe_log_EURUSD_M15.txt` / `probe_log_USDJPY_H1.txt`.
+6. Also send: the ROI / win % / drawdown Studio shows, a screenshot of the backtest
+   settings dialog, and anything Studio printed that does **not** start with `PROBE|`
+   (errors, warnings).
+7. If the run fails before any `PROBE|SUMMARY` line, send the error text and the last
+   `PROBE|` line you saw. Next attempt: set `RUN_ORDER_TESTS = False`.
+
+Local reference run (what stock Backtrader prints): `.venv/bin/python tools/run_probe_local.py lots`
+(or `units`).
 
 ## 1. What the official docs say (checked 2026-11-26)
 
@@ -34,7 +61,9 @@ Do **not** disable the code checks. We stay inside whatever Studio allows.
 | Bar timestamp = bar open or close? | n/a | ❓ | |
 | `getvalue()` includes open P&L (equity)? | yes (ratio ≈ mult) | ❓ | daily guard source |
 | `getvalue()` starting value = "margin" setting? | n/a | ❓ | |
-| `size` meaning | depends on comminfo | ❓ (0.01 vs 1000 test, implied multiplier) | |
+| `size` meaning | depends on comminfo | ❓ (0.01 vs 1000 test, implied multiplier, `size_*_notional`) | lot rounding in PropGuard |
+| Instrument metadata on feed/comminfo (pip size, lot step, contract size) | none | ❓ (`DATA_EXTRA`, `COMMINFO_EXTRA`) | else hard-code per pair in CONFIG |
+| Margin per lot (leverage 1:100 eval) | configurable | ❓ (`exec_margin`, cash after open) | margin < 50% check |
 | Commission charged in backtest | configurable | ❓ | |
 | Market order fill | next bar open | ❓ | |
 | Stop entry / Limit entry | work | ❓ | |

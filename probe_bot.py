@@ -202,6 +202,25 @@ class ProbeStrategy(bt.Strategy):
                     self.P("DATA_PARAMS", "#%d %s" % (i, "; ".join(pv)))
                 except Exception as e:
                     self.P("DATA_PARAMS", "#%d ERR %r" % (i, e))
+                # non-standard attributes: TradeLocker may attach instrument info
+                # (symbol id, pip size, lot step, contract size) to the feed
+                try:
+                    std = set(dir(bt.AbstractDataBase))
+                    extra = sorted(a for a in dir(dd) if not a.startswith("_") and a not in std
+                                   and not a.startswith("line") and a not in ("l", "p", "notifs"))
+                    shown = []
+                    for a in extra[:80]:
+                        try:
+                            v = getattr(dd, a)
+                            if callable(v):
+                                shown.append(a + "()")
+                            else:
+                                shown.append(a + "=" + str(v)[:40])
+                        except Exception:
+                            shown.append(a + "=?")
+                    self.P("DATA_EXTRA", "#%d %s" % (i, " | ".join(shown) if shown else "none"))
+                except Exception as e:
+                    self.P("DATA_EXTRA", "#%d ERR %r" % (i, e))
         except Exception as e:
             self.P("ERR", "datas: " + repr(e))
 
@@ -240,6 +259,12 @@ class ProbeStrategy(bt.Strategy):
                 vals.append(k + "=" + _fmt(getattr(ci.p, k, "NA")))
             self.S("comminfo_class", type(ci).__name__)
             self.S("comminfo_params", "; ".join(vals))
+            try:
+                std = set(dir(bt.CommInfoBase))
+                extra = sorted(a for a in dir(ci) if not a.startswith("__") and a not in std)
+                self.P("COMMINFO_EXTRA", ",".join(extra) if extra else "none")
+            except Exception as e:
+                self.P("COMMINFO_EXTRA", "ERR " + repr(e))
         except Exception as e:
             self.S("comminfo_params", "ERR " + repr(e))
 
@@ -307,6 +332,14 @@ class ProbeStrategy(bt.Strategy):
                     _fmt(e.size, 4), _fmt(e.price, 5), _fmt(e.value, 4), _fmt(e.comm, 4),
                     _fmt(getattr(e, "margin", None), 4))
                 self.last_exec_price = e.price
+                try:
+                    if desc in ("BUY_MKT_0.01", "BUY_MKT_1000") and e.size:
+                        notional = abs(e.size) * e.price * self._mult()
+                        self.S("size_" + desc[8:] + "_notional_quote_ccy",
+                               "%s (= size x price x mult; 1 standard FX lot of EURUSD ~ 110000)" % _fmt(notional, 2))
+                        self.S("size_" + desc[8:] + "_cash_after_open", _fmt(self.broker.getcash(), 2))
+                except Exception as ee:
+                    self.P("ERR", "size verdict " + repr(ee))
             msg += " | pos_after=%s value=%s cash=%s" % (
                 _fmt(self.position.size, 4), _fmt(self.broker.getvalue(), 2),
                 _fmt(self.broker.getcash(), 2))
@@ -728,6 +761,8 @@ class ProbeStrategy(bt.Strategy):
             P("SUMMARY", "HINT: in UTC the busiest hours are ~12-16 (London/NY overlap) and quietest ~21-23")
         P("SUMMARY", "HINT: equity_check_ratios ~= multiplier -> getvalue() is equity; ~0 -> balance only; "
                      "~2x multiplier -> double-count bug (backtrader leverage= quirk)")
+        P("SUMMARY", "HINT: size meaning -> if size 0.01 fills with notional ~1100 (EURUSD) size is LOTS (mult 100000); "
+                     "if size 1000 fills with notional ~1100, size is UNITS; a Margin/Rejected status means not enough margin")
         for k in sorted(self.summary.keys()):
             P("SUMMARY", "%s = %s" % (k, self.summary[k]))
         P("SUMMARY", "final value=%s cash=%s" % (_fmt(self.broker.getvalue(), 2), _fmt(self.broker.getcash(), 2)))
