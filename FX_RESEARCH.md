@@ -165,3 +165,27 @@ make about +0.01R per trade, within about one standard error of zero. **None of 
 Seven designs (A, B, C, E, F, G, plus the control D), 255 settings, six pairs, 2017–2022: **no candidate reaches even
 PF 1.0 in-sample after costs**, against a Phase 3 bar of PF ≥ 1.25 out-of-sample. The only real raw edge found is C
 (quiet-hours mean reversion, +0.10R before costs), which costs remove. Out-of-sample data remains untouched.
+
+## Gold: test of the user's Studio RSI bot (2026-12-07), in-sample 2017–2022 only
+
+**The Studio run (XAUUSD M1, 17 Nov – 7 Dec 2026, RSI 14 35/65, long only, 0.03 lots, no stop)** reported +0.43%. Its
+order 380 (26 Nov, Thanksgiving) sold at **5373.93** while gold traded at ~3568 just before and after: a bad tick that
+likely made a ~$5,400 phantom profit (if 1 lot = 100 oz). Studio backtests also charge no spread or commission.
+
+**Replica** (`fx/gold_rsi.py`): same rule and Backtrader RSI, HistData XAUUSD M1 2016–2022 (week and daily break
+restart at 18:00 New York as expected), 100 oz per lot, costs 25¢/oz spread, $5/lot/side, 5¢ slippage per fill,
+$30/lot/night swap (all assumptions). Each year on its own $25k account.
+
+| Costs | Trades | Net 2017–2022 | Profitable years | Worst drawdown |
+|---|---|---|---|---|
+| none | 14,262 | +$5,592 (+$0.39/trade) | 6/6 | $707 |
+| spread only | 14,262 | −$10,103 | 0/6 | $2,322 |
+| full | 14,262 | −$19,744 (−$1.38/trade) | 0/6 | $3,897 |
+
+**Sensitivity** (RSI period 7/14/21 × levels 25/75, 30/70, 35/65, 40/60; 12 settings): all 12 make money before
+costs in (almost) every year, and **all 12 lose after costs**. The best, RSI 21 at 25/75, makes $1.05 a trade
+before costs and loses $1,628 over six years after them (1,084 trades). Every setting loses $1.06–$1.53 per trade.
+
+**Verdict:** a real but small dip-buying edge in gold (13–35¢/oz per trade) that costs of ~45¢/oz per round trip
+(25¢ spread + commission + slippage) more than eat. Break-even needs roughly a 13¢ spread and no commission. Not tradable
+on the funded account as is. Out-of-sample data (2023+) was not downloaded or used.
