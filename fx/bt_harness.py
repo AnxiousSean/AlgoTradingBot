@@ -86,6 +86,8 @@ class FXBroker(bt.brokers.BackBroker):
     def __init__(self):
         super().__init__()
         self.swap_paid = 0.0
+        self.swap_open = 0.0          # swap accrued by the current position (attributed to its trade)
+        self.same_bar_exits = 0
         self._prev_start = None
 
     def _bar_start(self, data):
@@ -126,8 +128,36 @@ class FXBroker(bt.brokers.BackBroker):
                             fee = abs(pos.size) * K.SWAP_USD_PER_LOT_NIGHT[self.p.pair] * mult
                             self.add_cash(-fee)
                             self.swap_paid += fee
+                            self.swap_open += fee
                 self._prev_start = start
         super().next()
+        self._same_bar_children()
+
+    def _same_bar_children(self):
+        """Stock Backtrader activates bracket legs one bar AFTER the entry fills, so a stop hit
+        inside the entry bar is ignored (optimistic). Activate and test them on the entry bar,
+        stop before target (if both are touched we assume the stop came first)."""
+        acts = []
+        while self._toactivate:
+            acts.append(self._toactivate.popleft())
+        if not acts:
+            return
+        for o in acts:
+            o.activate()
+        for o in sorted(acts, key=lambda o: 0 if o.exectype == bt.Order.Stop else 1):
+            if not o.alive():
+                continue
+            try:
+                self.pending.remove(o)          # BackBroker.next() pops an order before trying it
+            except ValueError:
+                continue
+            self._try_exec(o)
+            if o.alive():
+                self.pending.append(o)
+            elif o.status == bt.Order.Completed:
+                self.same_bar_exits += 1
+                self._bracketize(o)
+        self._get_value()
 
 
 def make_feed(pair, tf, start, end, warmup_days=60):
@@ -178,6 +208,8 @@ class TradeRecorder(bt.Analyzer):
             return
         s = self.strategy
         risk = getattr(s, "trade_risk", {}).get(trade.ref)
+        swap = s.broker.swap_open
+        s.broker.swap_open = 0.0
         meta = getattr(s, "trade_meta", {}).get(trade.ref, {})
         h0 = trade.history[0] if trade.history else None
         size = abs(h0.event.size) if h0 is not None else float("nan")
@@ -185,9 +217,9 @@ class TradeRecorder(bt.Analyzer):
             ref=trade.ref, pair=s.p.pair if hasattr(s.p, "pair") else "",
             entry_dt=bt.num2date(trade.dtopen), exit_dt=bt.num2date(trade.dtclose),
             direction=meta.get("dir", 0), lots=size, entry=trade.price,
-            pnl_gross=trade.pnl, pnl_net=trade.pnlcomm, commission=trade.commission,
-            risk_usd=risk, R=(trade.pnlcomm / risk) if risk else float("nan"),
-            bars=trade.barlen, **{k: v for k, v in meta.items() if k != "dir"}))
+            pnl_gross=trade.pnl, pnl_net=trade.pnlcomm - swap, commission=trade.commission, swap=swap,
+            risk_usd=risk, R=((trade.pnlcomm - swap) / risk) if risk else float("nan"),
+            bars=trade.barlen, **{"m_" + k: v for k, v in meta.items() if k != "dir"}))
 
     def get_analysis(self):
         return pd.DataFrame(self.rows)
@@ -217,4 +249,5 @@ def run(strategy, pair, tf, start, end, params=None, costs=None, cash=25_000.0, 
     eq = strat.analyzers.eq.get_analysis()
     eq = eq[eq.index >= pd.Timestamp(start)]
     return dict(trades=strat.analyzers.tr.get_analysis(), equity=eq, swap=broker.swap_paid,
+                same_bar_exits=broker.same_bar_exits,
                 final=broker.getvalue(), strategy=strat, costs=costs)
