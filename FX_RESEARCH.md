@@ -140,3 +140,28 @@ typical stop is a few pips and a quiet-hours round trip costs about as much as i
 ### Verdict
 **No candidate goes to Phase 3.** The bar (out-of-sample PF ≥ 1.25) is far above anything seen even in-sample, so
 running the out-of-sample test would only spend it. Per the brief, the bar is not lowered.
+
+## Phase 2b: second round, H4 multi-day candidates (2026-12-07), in-sample only
+
+Idea: longer holds with wider stops so costs are a smaller share of each trade. All on H4 bars (daily lookbacks =
+6 H4 bars per day, so no daily-candle alignment question in Studio), same PropGuard and rules, flat every Friday.
+
+| Cand. | Rule | Grid |
+|---|---|---|
+| E weekly momentum | Monday 08:00 UTC: direction of the last N-day return; stop k×ATR; exit Friday | lookback 20/60/120/240 d, stop 4/6/9 ATR (12) |
+| F trend + RSI(2) pullback | above (below) SMA(n): buy RSI(2) < th (sell > 100−th); exit on close beyond SMA5, time stop or Friday | th 5/10/20, n 100/200/400, stop 2/3/4.5 ATR, time 6/12/24 bars (81) |
+| G prior-week breakout | close beyond last week's high/low + buffer, one a week; optional 60-day momentum filter; exit Friday | buffer 0/0.25/0.5 ATR, stop 2/3/4.5 ATR, filter 0/1 (18) |
+
+| Cand. | Best plateau | Trades | PF | Avg R | Zero-cost avg R (s.e.) | Positive pairs / years |
+|---|---|---|---|---|---|---|
+| E | 120 d, 9 ATR | 1,833 | 0.90 | −0.015 | +0.011 (0.010) | 1/6, 1/6 |
+| F | th 10, SMA 200, 4.5 ATR, 12 bars | 2,477 | 0.86 | −0.017 | +0.008 (0.006) | 0/6, 2/6 |
+| G | 0.5 buffer, 4.5 ATR, no filter | 1,248 | 0.79 | −0.062 | −0.020 (0.019) | 1/6, 1/6 |
+
+Costs per trade are now small (≈ 0.025R for E and F), but there is nothing for them to eat: before costs E and F
+make about +0.01R per trade, within about one standard error of zero. **None of 111 settings is profitable in-sample.**
+
+### Phase 2 overall verdict
+Seven designs (A, B, C, E, F, G, plus the control D), 255 settings, six pairs, 2017–2022: **no candidate reaches even
+PF 1.0 in-sample after costs**, against a Phase 3 bar of PF ≥ 1.25 out-of-sample. The only real raw edge found is C
+(quiet-hours mean reversion, +0.10R before costs), which costs remove. Out-of-sample data remains untouched.
