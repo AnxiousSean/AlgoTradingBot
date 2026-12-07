@@ -189,3 +189,21 @@ before costs and loses $1,628 over six years after them (1,084 trades). Every se
 **Verdict:** a real but small dip-buying edge in gold (13–35¢/oz per trade) that costs of ~45¢/oz per round trip
 (25¢ spread + commission + slippage) more than eat. Break-even needs roughly a 13¢ spread and no commission. Not tradable
 on the funded account as is. Out-of-sample data (2023+) was not downloaded or used.
+
+### GFT costs rerun (2026-12-07)
+
+GFT (from the user): "$5 per round lot" on forex and metals, raw variable spreads. Read as **$5 per lot round trip =
+$2.50 per side**, half the $5/side used so far. Gold rerun with friendlier costs: raw spread 10/15/20¢/oz (still ×1.5 in
+Asia, ×6 around the 17:00 New York rollover), $2.50/side, 2¢ slippage per fill, $30/lot/night swap kept.
+
+| Setting | 10¢ spread | 15¢ spread | 20¢ spread |
+|---|---|---|---|
+| RSI 14 35/65 (user's), 14,262 trades | −$5,620 (−$0.39/trade) | −$8,759 | −$11,898 |
+| RSI 14 25/75, 3,624 trades | −$777 (−$0.21) | −$1,566 | −$2,355 |
+| RSI 21 25/75, 1,084 trades | −$598 (−$0.55) | −$822 | −$1,046 |
+| RSI 21 30/70, 3,001 trades | −$259 (−$0.09) | −$902 | −$1,545 |
+
+All 12 lose over 2017–2022; at most 2 of 6 years profitable. Before commission and swap, the 25/75 and 30/70 settings
+are positive at 10–15¢, so overnight swap on the longer holds is what tips them negative; a swap-free account at a
+≤10¢ spread would be roughly break-even, not a clear edge. **FX conclusions unchanged:** the Phase 2 half-commission,
+no-slippage check was already negative for every candidate.

@@ -28,6 +28,10 @@ GOLD = K.CostConfig(slippage_pips=5.0)   # 25c spread (costs.py), $5/lot/side, 5
 GOLD_SPREAD_ONLY = K.CostConfig(commission=0.0, slippage_pips=0.0, swap=False)
 GOLD_ZERO = K.CostConfig(zero=True)
 COSTS = {"zero": GOLD_ZERO, "spread_only": GOLD_SPREAD_ONLY, "full": GOLD}
+# GFT (user, 2026-12-07): "$5 per round lot" on forex and metals -> read as $5 per lot round trip = $2.50 per side,
+# raw variable spreads. Optimistic gold scenarios: raw spread 10/15/20c (x the session multipliers), 2c slippage.
+for _c in (10, 15, 20):
+    COSTS["gft_%dc" % _c] = K.CostConfig(spread_scale=_c / 25.0, commission=2.5, slippage_pips=2.0)
 
 
 class StudioRSI(BaseFXStrategy):
@@ -106,6 +110,20 @@ def cmd_grid():
     print(g.round(2).to_string())
 
 
+def cmd_costs():
+    sets = [dict(rsi_period=14, rsi_oversold=35.0, rsi_overbought=65.0),
+            dict(rsi_period=14, rsi_oversold=25.0, rsi_overbought=75.0),
+            dict(rsi_period=21, rsi_oversold=25.0, rsi_overbought=75.0),
+            dict(rsi_period=21, rsi_oversold=30.0, rsi_overbought=70.0)]
+    jobs = [(y, c, p) for p in sets for c in ("gft_10c", "gft_15c", "gft_20c") for y in YEARS]
+    with Pool(4) as p:
+        res = p.map(run_year, jobs, chunksize=1)
+    df, g = summarize([r for r, _ in res])
+    df.to_csv(os.path.join(OUT, "gft_costs_by_year.csv"), index=False)
+    g.to_csv(os.path.join(OUT, "gft_costs.csv"))
+    print(g.round(2).to_string())
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
-    {"replica": cmd_replica, "grid": cmd_grid}[sys.argv[1]]()
+    {"replica": cmd_replica, "grid": cmd_grid, "costs": cmd_costs}[sys.argv[1]]()
