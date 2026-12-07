@@ -49,12 +49,18 @@ Local reference run (what stock Backtrader prints): `.venv/bin/python tools/run_
 
 Do **not** disable the code checks. We stay inside whatever Studio allows.
 
+### Code-check log
+| Date | Studio message | Fix |
+|---|---|---|
+| 2026-12-07 | "Security policy violated in strategy — Import of modules is not allowed: ['sys', 'zoneinfo']; Use of functions is not allowed: ['getattr' ×13]" | probe v2: removed both imports and every getattr() |
+
 ## 2. Probe results (fill in from Studio log)
 
 | Question | Local stock Backtrader 1.9.78.123 (reference) | Studio | Design consequence |
 |---|---|---|---|
 | Backtrader version | 1.9.78.123 | ❓ | |
-| Python version / imports allowed | py3.13; all stdlib + numpy/pandas | ❓ | final bot uses only backtrader/math/datetime regardless |
+| Python version / imports allowed | py3.13; all stdlib + numpy/pandas | **Code check rejects `import sys`, `import zoneinfo`** (2026-12-07). Passed the check: backtrader, math, datetime, collections, json, statistics, time, numpy, pandas (whether they load at run time: ❓) | final bot uses only backtrader/math/datetime. **No zoneinfo → New York DST computed by hand** (2nd Sun Mar 07:00 UTC → 1st Sun Nov 06:00 UTC) |
+| Banned built-in functions | none | **`getattr()` rejected by the code check.** Other dynamic builtins (setattr, eval, exec, open, `__import__`) assumed banned too | no dynamic attribute access; read attributes directly inside try/except; params via `p._getkwargs()` |
 | print() visible? | yes | ❓ | |
 | Data timezone | n/a (synthetic UTC) | ❓ (week-open bar time + hourly range profile) | |
 | Bar resolution = chart resolution? | n/a | ❓ | |

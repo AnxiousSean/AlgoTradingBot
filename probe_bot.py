@@ -38,13 +38,10 @@ def _fmt(x, nd=6):
 
 
 def _import_tests():
-    """Which modules can a Studio bot import? (each in its own try)."""
+    """Which modules can a Studio bot import at run time? (each in its own try).
+    The code check passed these names; this tests they actually load."""
     res = []
-    try:
-        import sys
-        res.append("sys=OK(py " + sys.version.split()[0] + ")")
-    except Exception as e:
-        res.append("sys=FAIL(" + type(e).__name__ + ")")
+    # sys and zoneinfo: rejected by Studio's code check (2026-12-07), not tested
     try:
         import collections
         res.append("collections=OK")
@@ -65,12 +62,6 @@ def _import_tests():
         res.append("time=OK")
     except Exception as e:
         res.append("time=FAIL(" + type(e).__name__ + ")")
-    try:
-        import zoneinfo
-        zoneinfo.ZoneInfo("America/New_York")
-        res.append("zoneinfo=OK(NY tz loads)")
-    except Exception as e:
-        res.append("zoneinfo=FAIL(" + type(e).__name__ + ")")
     try:
         import numpy
         res.append("numpy=OK(" + numpy.__version__ + ")")
@@ -133,7 +124,7 @@ class ProbeStrategy(bt.Strategy):
 
         self.P("START", "probe __init__ reached")
         try:
-            self.S("backtrader_version", getattr(bt, "__version__", "unknown"))
+            self.S("backtrader_version", bt.__version__)
         except Exception as e:
             self.S("backtrader_version", "ERR " + repr(e))
 
@@ -181,24 +172,31 @@ class ProbeStrategy(bt.Strategy):
         try:
             self.S("num_datas", len(self.datas))
             for i, dd in enumerate(self.datas):
-                tf = getattr(dd, "_timeframe", None)
+                tf, comp, nm = None, "?", "?"
                 try:
-                    tfname = bt.TimeFrame.getname(tf, getattr(dd, "_compression", 1))
+                    tf = dd._timeframe
+                except Exception:
+                    pass
+                try:
+                    comp = dd._compression
+                except Exception:
+                    pass
+                try:
+                    nm = dd._name
+                except Exception:
+                    pass
+                try:
+                    tfname = bt.TimeFrame.getname(tf, comp)
                 except Exception:
                     tfname = str(tf)
                 self.P("DATA", "#%d name=%s class=%s timeframe=%s compression=%s" % (
-                    i, getattr(dd, "_name", "?"), type(dd).__name__, tfname,
-                    getattr(dd, "_compression", "?")))
+                    i, nm, type(dd).__name__, tfname, comp))
                 try:
-                    pnames = dd.params._getkeys()
                     pv = []
-                    for pn in pnames:
+                    for pn, pval in dd.params._getkwargs().items():
                         if pn in ("dataname",):
                             continue
-                        try:
-                            pv.append(pn + "=" + str(getattr(dd.params, pn))[:40])
-                        except Exception:
-                            pass
+                        pv.append(pn + "=" + str(pval)[:40])
                     self.P("DATA_PARAMS", "#%d %s" % (i, "; ".join(pv)))
                 except Exception as e:
                     self.P("DATA_PARAMS", "#%d ERR %r" % (i, e))
@@ -208,17 +206,8 @@ class ProbeStrategy(bt.Strategy):
                     std = set(dir(bt.AbstractDataBase))
                     extra = sorted(a for a in dir(dd) if not a.startswith("_") and a not in std
                                    and not a.startswith("line") and a not in ("l", "p", "notifs"))
-                    shown = []
-                    for a in extra[:80]:
-                        try:
-                            v = getattr(dd, a)
-                            if callable(v):
-                                shown.append(a + "()")
-                            else:
-                                shown.append(a + "=" + str(v)[:40])
-                        except Exception:
-                            shown.append(a + "=?")
-                    self.P("DATA_EXTRA", "#%d %s" % (i, " | ".join(shown) if shown else "none"))
+                    # names only (reading values by name would need getattr, which Studio bans)
+                    self.P("DATA_EXTRA", "#%d %s" % (i, ",".join(extra[:120]) if extra else "none"))
                 except Exception as e:
                     self.P("DATA_EXTRA", "#%d ERR %r" % (i, e))
         except Exception as e:
@@ -245,7 +234,7 @@ class ProbeStrategy(bt.Strategy):
             self.P("BROKER_HAS", " ".join(has))
             try:
                 bp = b.params._getkeys()
-                self.P("BROKER_PARAMS", "; ".join(k + "=" + str(getattr(b.params, k))[:40] for k in bp))
+                self.P("BROKER_PARAMS", "; ".join(k + "=" + str(v)[:40] for k, v in b.params._getkwargs().items()))
             except Exception as e:
                 self.P("BROKER_PARAMS", "ERR " + repr(e))
         except Exception as e:
@@ -254,9 +243,8 @@ class ProbeStrategy(bt.Strategy):
         try:
             ci = self.broker.getcommissioninfo(self.data)
             vals = []
-            for k in ("commission", "mult", "margin", "leverage", "stocklike", "commtype",
-                      "percabs", "interest", "automargin"):
-                vals.append(k + "=" + _fmt(getattr(ci.p, k, "NA")))
+            for k, v in ci.p._getkwargs().items():
+                vals.append(k + "=" + _fmt(v))
             self.S("comminfo_class", type(ci).__name__)
             self.S("comminfo_params", "; ".join(vals))
             try:
@@ -272,8 +260,8 @@ class ProbeStrategy(bt.Strategy):
             sz = self.getsizer()
             sp = []
             try:
-                for k in sz.params._getkeys():
-                    sp.append(k + "=" + str(getattr(sz.params, k)))
+                for k, v in sz.params._getkwargs().items():
+                    sp.append(k + "=" + str(v))
             except Exception:
                 pass
             self.S("default_sizer", type(sz).__name__ + "(" + ",".join(sp) + ")")
@@ -330,7 +318,7 @@ class ProbeStrategy(bt.Strategy):
                 e = order.executed
                 msg += " | exec_size=%s exec_price=%s exec_value=%s exec_comm=%s exec_margin=%s" % (
                     _fmt(e.size, 4), _fmt(e.price, 5), _fmt(e.value, 4), _fmt(e.comm, 4),
-                    _fmt(getattr(e, "margin", None), 4))
+                    _fmt(self._exec_margin(e), 4))
                 self.last_exec_price = e.price
                 try:
                     if desc in ("BUY_MKT_0.01", "BUY_MKT_1000") and e.size:
@@ -345,9 +333,21 @@ class ProbeStrategy(bt.Strategy):
                 _fmt(self.broker.getcash(), 2))
             self.P("ORDER", "%s %s" % (self.now(), msg))
             if order.status in (order.Margin, order.Rejected):
-                self.P("ORDER_INFO", "ref=%d info=%s" % (order.ref, str(getattr(order, "info", ""))[:120]))
+                self.P("ORDER_INFO", "ref=%d info=%s" % (order.ref, self._order_info(order)))
         except Exception as e:
             self.P("ERR", "notify_order: " + repr(e))
+
+    def _exec_margin(self, e):
+        try:
+            return e.margin
+        except Exception:
+            return None
+
+    def _order_info(self, order):
+        try:
+            return str(order.info)[:120]
+        except Exception:
+            return ""
 
     def notify_trade(self, trade):
         try:
@@ -444,8 +444,8 @@ class ProbeStrategy(bt.Strategy):
         for name, ind in self.ind.items():
             try:
                 vals = []
-                for ln in ind.lines.getlinealiases():
-                    vals.append(ln + "=" + _fmt(getattr(ind.lines, ln)[0], 5))
+                for li, ln in enumerate(ind.lines.getlinealiases()):
+                    vals.append(ln + "=" + _fmt(ind.lines[li][0], 5))
                 self.P("IND_VAL", "%s %s %s" % (self.now(), name, " ".join(vals)))
             except Exception as e:
                 self.P("IND_VAL", name + " ERR " + repr(e)[:80])
