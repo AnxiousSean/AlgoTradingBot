@@ -307,7 +307,8 @@ class Donchian(GuardedStrategy):
 # ==================================================================== C) quiet-session mean reversion, M15
 class QuietMR(GuardedStrategy):
     """Crosses only. Entries 23:00-06:00 UTC when ADX(14) < adx_max: a close outside
-    Bollinger(20, bb_dev) is faded. Stop stop_atr x ATR(14) beyond the band at entry.
+    Bollinger(20, bb_dev) is faded. Stop stop_atr x ATR(14) beyond the band (or beyond the close
+    if that is further out).
     Target: a close back through the middle band (exit at the next open). Hard exit 06:30 UTC."""
     TUNABLE = ("bb_dev", "adx_max", "stop_atr")
     params = (("bb_dev", 2.2), ("adx_max", 20.0), ("stop_atr", 1.0))
@@ -327,10 +328,11 @@ class QuietMR(GuardedStrategy):
         if not self._in_window(self.bar_start()) or self.adx[0] >= self.p.adx_max:
             return
         d = self.data
+        # stop beyond the band, measured from the band or the close, whichever is further out
         if d.close[0] > self.bb.top[0]:
-            side, stop = -1, self.bb.top[0] + self.p.stop_atr * self.atr[0]
+            side, stop = -1, max(self.bb.top[0], d.close[0]) + self.p.stop_atr * self.atr[0]
         elif d.close[0] < self.bb.bot[0]:
-            side, stop = 1, self.bb.bot[0] - self.p.stop_atr * self.atr[0]
+            side, stop = 1, min(self.bb.bot[0], d.close[0]) - self.p.stop_atr * self.atr[0]
         else:
             return
         px = d.close[0]
