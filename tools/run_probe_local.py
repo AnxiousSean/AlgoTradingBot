@@ -34,7 +34,7 @@ def synthetic_h1(start="2024-01-07 22:00", bars=2000, seed=1):
 def main(mode):
     cer = bt.Cerebro(stdstats=False)
     cer.adddata(bt.feeds.PandasData(dataname=synthetic_h1(), timeframe=bt.TimeFrame.Minutes, compression=60), name="EURUSD")
-    cer.broker.setcash(5000.0)
+    cer.broker.setcash(25000.0)
     if mode == "lots":
         cer.broker.setcommission(commission=5.0, commtype=bt.CommInfoBase.COMM_FIXED, mult=100000,
                                  margin=1100.0, stocklike=False)  # NOTE: leverage= double-counts open P&L in getvalue()

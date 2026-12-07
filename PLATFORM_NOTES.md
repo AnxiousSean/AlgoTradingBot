@@ -4,7 +4,7 @@ Status: **Phase 0 (FX restart, 2026-12-07), waiting for probe results from Studi
 Items marked ❓ are unknown until `probe_bot.py` has been run in Studio on **EURUSD H1**
 and its log pasted back. Every later design decision must respect what is recorded here.
 The probe was never run in Studio during the earlier crypto work, so nothing in §2 is
-confirmed yet; the crypto bots relied on the assumptions in §5.
+confirmed yet; the (now archived) crypto bots relied on the assumptions in §5.
 
 ## 0. How to run the probe (backtest only, never Launch)
 
@@ -15,7 +15,7 @@ confirmed yet; the crypto bots relied on the assumptions in §5.
    `RUN_IMPORT_TESTS = False` near the top, and save again.
 3. Backtest settings: instrument **EURUSD**, resolution **1 hour**, start **2024-01-01**,
    end **2024-06-30** (≥ 3 months: fewer bars than EMA200's warm-up crash Backtrader),
-   margin/initial balance **5000**.
+   margin/initial balance **25000** (the funded account size).
 4. Run the backtest. Open the log/console panel. Copy **every line containing `PROBE|`**
    (at least everything from `PROBE SUMMARY` to `END SUMMARY`, plus `DATA`, `DATA_EXTRA`,
    `BROKER_*`, `COMMINFO_EXTRA`, `DAY`, `HOLD`, `ORDER`, `GAP`, `STEP_ERR`) into a text file

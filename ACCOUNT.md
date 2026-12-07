@@ -3,39 +3,38 @@
 | | |
 |---|---|
 | Firm / program | Goat Funded Trader, 2-Step GOAT |
-| Status | **FUNDED** (evaluation passed), recorded 2026-12-06 |
-| Account size | **$25,000** |
-| Platform | TradeLocker (Studio bots), run on your own computer, no VPS/VPN |
-| Bot defaults | `ACCOUNT_START=25000`, `PHASE_TARGET_PCT=0`, `RISK_PCT=0.3` × 4 coins |
-| Drawdown rule | **no halt**: risk ×0.75 at −2%, ×0.5 at −4%, ×0.25 at −6% from peak balance; hard stop only at the $23,250 floor (decided 2026-12-06) |
-| Weekends | **trades weekends** (`WEEKEND_MODE="trade"`, confirmed 2026-12-06) |
+| Account | **New FUNDED account, $25,000**, separate from the earlier crypto account (recorded 2026-12-07) |
+| Instruments | **Forex only.** Crypto is retired (`archive/crypto/`). |
+| Platform | TradeLocker Studio bots, run in the desktop app on your own Windows PC, no VPS/VPN |
+| Phase target | none (funded) → `PHASE_TARGET_PCT = 0`, target lock off |
 
-## Funded rules that matter (from GFT_RULES.md)
-- Daily loss 4% of the day's base (higher of balance/equity at 17:00 NY) → about $1,000.
-- Max loss 10% static → equity must never touch **$22,500**.
-- **Goat Guard:** combined floating loss ≥ 2% of initial ($500) → profit split drops to 50%;
-  second time = breach. The bot keeps it below that: 4 × 0.3% risk ≈ 1.2% worst case, plus a
-  per-bot backstop at 0.45% (`FLOATING_LOSS_CAP_PCT`).
-- Payouts need 3 profitable days per payout (4 for accounts bought on/after 25 Jul 2026);
-  a profitable day = ≥ 0.5% of initial = **$125 realized**. At 0.3% risk that's ~1.7R in a day,
-  about 2 per month historically → expect a payout every 1.5–2 months.
-- Trades closed in < 60 s (or < 120 s if bought before 6 Oct 2026) have their profit removed.
-  The bot's exits are hours or days later.
-- Max daily profit $3,000; news profit cap per release (3% / 1%); Friday-last-3h → Monday-first-3h
-  profits removed. Not an issue for this bot at 0.3%, but check the crypto session hours.
-- No trade for 30 days = breach.
-
-## Funded expectations (Monte Carlo, 2024–2026 out-of-sample blocks, 12 months, 0.3% risk)
-| | deployed: scaling 2/4/6%, no halt | old: halt at −6% |
+## Rules for this account, in dollars (details and sources: GFT_RULES.md)
+| Rule | GFT limit | Bot's own limit (brief) |
 |---|---|---|
-| P(breach) | 0% | 0% |
-| P(bot stops in the year) (floor $23,250) | 1.6% | 27% |
-| Median 12-month return | +9.6% (~$2,400) | +9% |
-| 10th percentile | −2.1% | −3.3% |
-| P(losing year) | 16% | 20% |
-Before the profit split. Source: `research/run_funded.py`.
+| Daily loss: 4% of the day's base (higher of balance/equity at 17:00 New York) | $1,000 | no new trades at −1.5% ($375), close all at −2.5% ($625) |
+| Max loss, 10% static | equity must never touch **$22,500** | close all and halt at $23,250 (−7%) |
+| **Goat Guard**: combined floating loss ≥ 2% of initial | $500 → profit split drops to 50%; second time = **breach** | combined open risk of all FX bots must stay well below $500 (see below) |
+| Min hold | profit removed on trades closed in < 60 s (< 120 s if bought before 6 Oct 2026) | H1/H4 strategies, never close < 2 min |
+| Max daily profit | $3,000 (excess removed) | not reachable at 0.5% risk |
+| News | profit from trades opened/closed ±5 min of a red-folder release capped per release (3% or 1% of initial, by purchase date) | ±15 min entry blackout |
+| Weekend | Fri last 3 h → Mon first 3 h: profit removed | no entries after Fri 17:00 UTC, flat by 20:00 UTC |
+| Inactivity | no trade for 30 days = breach | alert after 21 days without a trade |
+| Leverage | FX 1:50 funded (≈ $2,200 margin per EURUSD lot) | margin < 50% of equity before any order |
+| Payout days | a profitable day = ≥ 0.5% of initial = **$125 net**, 3 per payout (4 if bought on/after 25 Jul 2026) | reported by the simulator |
+| Hedging | banned, **including across your own GFT accounts** | one bot per symbol; never long and short the same symbol |
+
+## What changes from the brief because this is a funded account
+- No Phase 1/Phase 2 targets. The simulator reports instead: P(breach), P(Goat Guard hit),
+  P(bot halts at the floor), 12-month return distribution, worst day, and profitable days per month
+  (payout pace). The qualification gates (PF ≥ 1.25, ≥ 150 OOS trades, walk-forward windows ≥ −3%,
+  P(breach) ≤ 15%, worst day ≤ 2.5%) stay as written.
+- **Goat Guard caps total open risk.** Six pairs × 0.5% risk = 3% at once, which is above the 2%
+  line, and price gaps can push a loss past the stop. Phase 3 must pick the number of pairs and risk per
+  trade so the worst simulated combined floating loss stays under ~1.5% ($375). Each bot also gets its
+  own floating-loss backstop, because the bots can't see each other.
 
 ## Still unknown (please tell me)
-1. Purchase date (60 s vs 120 s minimum hold; news cap 3% vs 1%; 3 vs 4 payout days).
-2. Goat Guard account, or the 1% floating-loss add-on? With the add-on: `RISK_PCT=0.2`.
-3. TradeLocker instrument info for BTCUSD/ETHUSD/SOLUSD/XRPUSD: contract size, lot step, min lot.
+1. Purchase date of this account (60 s vs 120 s, news cap 3% vs 1%, 3 vs 4 payout days).
+2. Goat Guard account, or the 1% floating-loss add-on? With the add-on a combined open loss of $250 = instant breach.
+3. FX commission: $5 per lot per side, or round trip?
+4. The old crypto account: is it closed? If it stays open with no trades, GFT's 30-day inactivity rule breaches it.
