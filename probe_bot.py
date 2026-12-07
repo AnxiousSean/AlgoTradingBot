@@ -20,6 +20,8 @@ import datetime
 RUN_ORDER_TESTS = True     # set False to only probe data/broker/indicators
 RUN_IMPORT_TESTS = True    # set False if Studio rejects the script
 MAX_DAILY_LINES = 25       # daily broker-value lines to print
+MAX_GAP_LINES = 60         # intra-week gaps (> 1 bar) to print
+MAX_EDGE_LINES = 40        # bars printed around the Friday close / Sunday open
 BARS_BETWEEN_TESTS = 3     # gap between order tests
 # ----------------------------------------------------------------------------
 
@@ -100,6 +102,9 @@ class ProbeStrategy(bt.Strategy):
         self.summary = {}
         self.bar = 0
         self.prev_dt = None
+        self.prev_vol = None
+        self.gap_lines = 0
+        self.edge_lines = 0
         self.diffs = {}            # bar spacing (minutes) histogram
         self.hour_rng = {}         # hour -> [sum range/close, count]
         self.week_opens = []       # first bar after a >24h gap
@@ -283,7 +288,42 @@ class ProbeStrategy(bt.Strategy):
             except Exception as e:
                 self.S("imports", "ERR " + repr(e))
 
+        self._instrument_facts()
+        self.gap_lines = 0
+        self.edge_lines = 0
         self._build_steps()
+
+    def _instrument_facts(self):
+        """v3: TradeLocker attaches instrument info to the feed, comminfo and broker."""
+        dd = self.data
+        tests = [
+            ("feed.lot_size", lambda: dd.lot_size),
+            ("feed.lot_step", lambda: dd.lot_step),
+            ("feed.tick_size", lambda: dd.tick_size),
+            ("feed.instrument_id", lambda: dd.instrument_id),
+            ("feed.instrument", lambda: str(dd.instrument)[:400]),
+            ("feed.trade_session", lambda: str(dd.trade_session)[:400]),
+            ("feed.first_candle_dt", lambda: dd.first_candle_dt),
+            ("feed.get_name()", lambda: dd.get_name()),
+            ("feed.isdelayed", lambda: str(dd.isdelayed)[:80]),
+            ("feed.sessionstart", lambda: dd.sessionstart),
+            ("feed.p.num_prefill_candles", lambda: dd.p.num_prefill_candles),
+            ("feed.p.data_side", lambda: dd.p.data_side),
+            ("comminfo.p.lot_size", lambda: self.broker.getcommissioninfo(dd).p.lot_size),
+            ("comminfo.p.leverage", lambda: self.broker.getcommissioninfo(dd).p.leverage),
+            ("comminfo.conversion_feed_name", lambda: self.broker.getcommissioninfo(dd).p.currency_conversion_feed._name),
+            ("comminfo.get_exposure_per_lot()", lambda: self.broker.getcommissioninfo(dd).get_exposure_per_lot()),
+            ("comminfo.get_exposure_per_lot(price)", lambda: self.broker.getcommissioninfo(dd).get_exposure_per_lot(1.0)),
+            ("broker.get_leverage()", lambda: self.broker.get_leverage()),
+            ("broker.startingcash", lambda: self.broker.startingcash),
+            ("broker.get_available_opposite_position_sizes", lambda: str(self.broker.get_available_opposite_position_sizes)[:120]),
+        ]
+        for k, fn in tests:
+            try:
+                v = fn()
+                self.S("inst_" + k, v)
+            except Exception as e:
+                self.S("inst_" + k, "ERR " + type(e).__name__ + ": " + str(e)[:100])
 
     # --------------------------------------------------------- callbacks --
     def prenext(self):
@@ -322,7 +362,7 @@ class ProbeStrategy(bt.Strategy):
                 self.last_exec_price = e.price
                 try:
                     if desc in ("BUY_MKT_0.01", "BUY_MKT_1000") and e.size:
-                        notional = abs(e.size) * e.price * self._mult()
+                        notional = abs(e.size) * e.price * self._contract()
                         self.S("size_" + desc[8:] + "_notional_quote_ccy",
                                "%s (= size x price x mult; 1 standard FX lot of EURUSD ~ 110000)" % _fmt(notional, 2))
                         self.S("size_" + desc[8:] + "_cash_after_open", _fmt(self.broker.getcash(), 2))
@@ -383,6 +423,11 @@ class ProbeStrategy(bt.Strategy):
         if self.prev_dt is not None:
             mins = int(round((dt - self.prev_dt).total_seconds() / 60.0))
             self.diffs[mins] = self.diffs.get(mins, 0) + 1
+            if 60 < mins <= 24 * 60 and self.gap_lines < MAX_GAP_LINES:
+                self.gap_lines += 1
+                self.P("GAP_SMALL", "%d min: before=%s %s V=%s  after=%s %s" % (
+                    mins, self.prev_dt, self.prev_dt.strftime("%a"), _fmt(self.prev_vol, 0),
+                    dt, dt.strftime("%a")))
             if mins > 24 * 60:
                 if len(self.week_opens) < 6:
                     self.P("GAP", "gap of %.1f h: last bar before=%s (%s)  first bar after=%s (%s)" % (
@@ -390,6 +435,19 @@ class ProbeStrategy(bt.Strategy):
                 self.week_opens.append(dt)
                 self.week_closes.append(self.prev_dt)
         self.prev_dt = dt
+        try:
+            self.prev_vol = self.data.volume[0]
+        except Exception:
+            self.prev_vol = None
+        try:
+            wd, hh = dt.weekday(), dt.hour
+            if ((wd == 4 and hh >= 18) or (wd == 6) or (wd == 0 and hh <= 1)) and self.edge_lines < MAX_EDGE_LINES:
+                self.edge_lines += 1
+                self.P("EDGE", "%s %s O=%s H=%s L=%s C=%s V=%s" % (
+                    dt, dt.strftime("%a"), _fmt(self.data.open[0], 5), _fmt(self.data.high[0], 5),
+                    _fmt(self.data.low[0], 5), _fmt(self.data.close[0], 5), _fmt(self.data.volume[0], 0)))
+        except Exception as e:
+            self.P("ERR", "edge " + repr(e))
         try:
             c = self.data.close[0]
             if c > 0:
@@ -422,6 +480,19 @@ class ProbeStrategy(bt.Strategy):
                 _fmt(ps, 4), _fmt(pp, 5), _fmt(mult, 0), _fmt(opnl, 2))
         except Exception as e:
             return "ERR " + repr(e)
+
+    def _contract(self):
+        """units per size=1: TradeLocker keeps mult=1 and puts 100000 in p.lot_size"""
+        try:
+            m = float(self.broker.getcommissioninfo(self.data).p.mult)
+        except Exception:
+            m = 1.0
+        if m == 1.0:
+            try:
+                return float(self.broker.getcommissioninfo(self.data).p.lot_size)
+            except Exception:
+                pass
+        return m
 
     def _mult(self):
         try:

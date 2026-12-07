@@ -1,0 +1,39 @@
+# TradeLocker Studio probe v2 run, pasted by the user 2026-12-07 (excerpt of the key lines, verbatim)
+Using configuration: symbolName='EURUSD.X' symbolId=6920 resolution=<ResolutionType.HOUR_1: '1H'> commission=0.0 startDate=datetime.datetime(2024, 1, 1, 0, 0, tzinfo=TzInfo(0)) endDate=datetime.datetime(2024, 6, 30, 0, 0, tzinfo=TzInfo(0)) margin=25000.0 strategyParamsInput={'dummy': 0} leverage=1.0
+Release version: 3.21.48
+---- [INFO 2026-12-06 23:57:27 -0800 strategy_utils.add_sizer_to_cerebro_legacy:361]: Using default sizer 'TLLotSizer'
+PROBE|DATA|#0 name=EURUSD.X_60_Minutes class=TLData timeframe=Minutes compression=60
+PROBE|DATA_PARAMS|#0 name=; compression=60; timeframe=4; fromdate=2024-01-01 00:00:00; todate=2024-06-30 00:00:00; sessionstart=05:00:00; sessionend=23:59:59.999990; filters=[]; tz=UTC; tzinput=UTC; qcheck=0.01; calendar=None; data_side=bid; from_date=2024-01-01 00:00:00+00:00; to_date=2024-06-30 00:00:00+00:00; start_live_data=False; num_prefill_candles=None; log_level=debug; interpolate_ticks=False; num_interpolated_ticks=10
+PROBE|DATA_EXTRA|#0 comminfo,first_candle_dt,fromdate,get_name,instrument,instrument_id,isdelayed,live_data_close_callback,live_data_open_callback,live_log_interval,log,lot_size,lot_step,qback,qinterpolate,qlive,sessionend,sessionstart,tick_size,todate,trade_session
+PROBE|FACT|broker_class = tl_bt_adapter.backbroker.TLBackBroker
+PROBE|FACT|comminfo_params = commission=0.000000; mult=1.000000; margin=None; commtype=None; stocklike=False; percabs=False; interest=0.000000; interest_long=False; leverage=50.000000; automargin=False; lot_step=0.010000; lot_size=100000.000000; tick_size=0.000010; currency_conversion_feed=<tl_bt_adapter.feed.TLData object at 0x000001F215B07B90>
+PROBE|COMMINFO_EXTRA|_commtype,_convert_value_to_target_currency,_creditrate,_get_conversion_factor,_stocklike,get_exposure_per_lot,p
+PROBE|FACT|imports = collections=OK json=OK statistics=OK time=OK numpy=OK(1.26.4) pandas=OK(2.2.3)
+PROBE|BAR|#1 dt=2024-01-01 22:59:59.999007 tzinfo=None O=1.10445 H=1.10452 L=1.10411 C=1.10437 V=294.0
+PROBE|ORDER|2024-01-12 06:59:59.999000 ref=1 BUY_MKT_0.01 Buy Market req_size=0.0100 req_price=1.09751 status=Completed | exec_size=0.0100 exec_price=1.09754 exec_value=1097.5400 exec_comm=0.0000 exec_margin=None | pos_after=0.0100 value=24999.95 cash=24978.05
+PROBE|HOLD|size_0.01_market_buy age=2 2024-01-12 07:59:59.999007 Fri value=24999.08 cash=24978.05 value-cash=21.03 pos=0.0100 pos_price=1.09754 manual_open_pnl(mult=1)=-0.00
+PROBE|EQUITY_CHECK|d(value)/d(size*price)=100000.0  (~multiplier => getvalue() is EQUITY incl. open P&L; ~0 => balance only)
+PROBE|TRADE|2024-01-12 10:59:59.999007 CLOSED entry=1.09754 exit=1.09621 pnl=-1.3300 pnlcomm=-1.3300 barlen=4 implied_multiplier=100000.00
+2024-01-12 07:59:59.999000 -0800 [STRATEGY] Order Rejected by the broker reason: 'Order size 1000 is greater than the maximum lot size 50.0,Total margin after order 2195059.9999999995 exceeds the maximum margin to use 25000.0' | type: Buy, exec_type: Market, size: 1000, price: 1.09753, ref_id: 3
+---- [WARNING 2026-12-06 23:57:29 -0800 order_validation.validate_and_get_updated_order_params:316]: Order price 1.09630788 is not a multiple of the tick size 1e-05.
+---- [INFO 2026-12-06 23:57:29 -0800 order_validation.validate_and_get_updated_order_params:318]: Adjusted order price from 1.09630788 to 1.0963.
+2024-01-17 17:59:59.999007 -0800 [STRATEGY] Order Rejected by the broker reason: 'Order type StopTrail not supported. Only Market,Limit,Stop orders are supported.' | type: Sell, exec_type: StopTrail, size: -0.01, price: 1.0871713, ref_id: 17
+PROBE|SUMMARY|bars=3099 first=2024-01-01 22:59:59.999007 last=2024-06-28 23:59:59.998994
+PROBE|SUMMARY|bar_spacing_minutes(top5)=60m:3047, 2760m:16, 180m:13, 240m:13, 2820m:9
+PROBE|SUMMARY|week_open_bar_times=Sun 21:59 x16, Sun 22:59 x9
+PROBE|SUMMARY|week_close_bar_times=Fri 23:59 x25
+PROBE|SUMMARY|avg_bar_range_by_hour(x1e-5 of price)=00:66 01:75 02:57 03:49 04:44 05:54 06:84 07:117 08:128 09:119 10:94 11:105 12:163 13:178 14:172 15:150 16:106 17:86 18:88 19:74 20:59 21:48 22:48 23:44
+PROBE|SUMMARY|equity_check_ratios = [100000.0, 100000.0, 100000.0]
+PROBE|SUMMARY|netting_result = position after sell 0.01 then buy 0.01 = 0.0000 (0 means netting)
+PROBE|SUMMARY|orphan_stop_after_close = stop status after close() = Accepted (Accepted/Submitted = still alive, must cancel manually)
+PROBE|SUMMARY|step_buy_bracket = BUY_BRACKET_MAIN:Completed BUY_BRACKET_STOP:Completed BUY_BRACKET_TP:Canceled
+PROBE|SUMMARY|step_sell_bracket = SELL_BRACKET_MAIN:Completed SELL_BRACKET_STOP:Completed SELL_BRACKET_TP:Canceled
+PROBE|SUMMARY|step_cancel_order = FAR_LIMIT:Canceled
+PROBE|SUMMARY|step_limit_entry = BUY_LIMIT-3bp:Completed CLOSE():Completed
+PROBE|SUMMARY|step_stop_entry = BUY_STOP+5bp:Accepted | probe_cancelled_alive=1
+PROBE|SUMMARY|step_stoptrail_exit = BUY_MKT:Completed SELL_STOPTRAIL_0.2%:Rejected | probe_had_to_close_pos
+PROBE|SUMMARY|indicators_constructed = SMA20,EMA20,EMA50,EMA200,ATR14,ADX14,DMI14,BB20_2.2,Highest20,Lowest20,Highest55,RSI14,MACD,MACDHisto,CrossOver,Stochastic
+PROBE|IND_LINES|MACD lines=macd,signal
+PROBE|IND_LINES|MACDHisto lines=macd,signal,histo
+PROBE|SUMMARY|final value=24986.26 cash=24986.26
+Backtest ROI -0.05%; "rtot": -1.099199999999856e-05

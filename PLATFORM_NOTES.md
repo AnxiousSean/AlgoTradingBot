@@ -1,6 +1,6 @@
 # PLATFORM_NOTES — TradeLocker Studio
 
-Status: **Phase 0 (FX restart, 2026-12-07), waiting for probe results from Studio.**
+Status: **Phase 0: EURUSD H1 probe done (2026-12-07); probe v3 pending (gaps, USDJPY/cross conversion).**
 Items marked ❓ are unknown until `probe_bot.py` has been run in Studio on **EURUSD H1**
 and its log pasted back. Every later design decision must respect what is recorded here.
 The probe was never run in Studio during the earlier crypto work, so nothing in §2 is
@@ -54,34 +54,41 @@ Do **not** disable the code checks. We stay inside whatever Studio allows.
 |---|---|---|
 | 2026-12-07 | "Security policy violated in strategy — Import of modules is not allowed: ['sys', 'zoneinfo']; Use of functions is not allowed: ['getattr' ×13]" | probe v2: removed both imports and every getattr() |
 
-## 2. Probe results (fill in from Studio log)
+## 2. Probe results — EURUSD H1, 2024-01-01 → 06-30, probe v2 (Studio release 3.21.48, 2026-12-07)
+Raw excerpt: `probe_logs/2026-12-07_EURUSD_H1_v2_excerpt.txt`. ✅ = confirmed in Studio, ❓ = still open.
 
-| Question | Local stock Backtrader 1.9.78.123 (reference) | Studio | Design consequence |
-|---|---|---|---|
-| Backtrader version | 1.9.78.123 | ❓ | |
-| Python version / imports allowed | py3.13; all stdlib + numpy/pandas | **Code check rejects `import sys`, `import zoneinfo`** (2026-12-07). Passed the check: backtrader, math, datetime, collections, json, statistics, time, numpy, pandas (whether they load at run time: ❓) | final bot uses only backtrader/math/datetime. **No zoneinfo → New York DST computed by hand** (2nd Sun Mar 07:00 UTC → 1st Sun Nov 06:00 UTC) |
-| Banned built-in functions | none | **`getattr()` rejected by the code check.** Other dynamic builtins (setattr, eval, exec, open, `__import__`) assumed banned too | no dynamic attribute access; read attributes directly inside try/except; params via `p._getkwargs()` |
-| print() visible? | yes | ❓ | |
-| Data timezone | n/a (synthetic UTC) | ❓ (week-open bar time + hourly range profile) | |
-| Bar resolution = chart resolution? | n/a | ❓ | |
-| Bar timestamp = bar open or close? | n/a | ❓ | |
-| `getvalue()` includes open P&L (equity)? | yes (ratio ≈ mult) | ❓ | daily guard source |
-| `getvalue()` starting value = "margin" setting? | n/a | ❓ | |
-| `size` meaning | depends on comminfo | ❓ (0.01 vs 1000 test, implied multiplier, `size_*_notional`) | lot rounding in PropGuard |
-| Instrument metadata on feed/comminfo (pip size, lot step, contract size) | none | ❓ (`DATA_EXTRA`, `COMMINFO_EXTRA`) | else hard-code per pair in CONFIG |
-| Margin per lot (leverage 1:100 eval) | configurable | ❓ (`exec_margin`, cash after open) | margin < 50% check |
-| Commission charged in backtest | configurable | ❓ | |
-| Market order fill | next bar open | ❓ | |
-| Stop entry / Limit entry | work | ❓ | |
-| cancel() | works | ❓ | |
-| buy_bracket / sell_bracket (OCO) | work, other leg auto-cancels | ❓ | |
-| StopTrail | works | ❓ | |
-| close() leaves separate stop order alive (orphan) | **yes — must cancel manually** | ❓ | |
-| Opposite order nets position (no hedge) in backtest | yes | ❓ | live may differ! |
-| `broker.get_orders_open()` | works | ❓ | |
-| Indicators EMA/SMA/ATR/ADX/DMI/BB/Highest/Lowest/RSI/MACD/MACDHisto/CrossOver/Stochastic | all OK, MACDHisto has `.histo`, plain MACD does not | ❓ | |
-| Number of data feeds / resampledata | 1 / available on cerebro | ❓ | |
-| `add_timer` | available | ❓ | |
+| Question | Studio answer | Design consequence |
+|---|---|---|
+| Engine | ✅ Backtrader 1.9.78.123 (stock), broker `tl_bt_adapter.backbroker.TLBackBroker`, feed `TLData`, comminfo `TLCommInfo`; numpy 1.26.4, pandas 2.2.3 load | local harness uses the same Backtrader version |
+| Imports / builtins | ✅ code check bans `sys`, `zoneinfo`, `getattr()` (see log below) | bot imports only backtrader/math/datetime; no getattr |
+| Symbol name | ✅ `EURUSD.X` (symbolId 6920), feed name `EURUSD.X_60_Minutes` | CONFIG `SYMBOL` must match; bot checks `data._name` starts with it |
+| print() visible | ✅ yes, in the backtest log | `PROBE|`/`BOT|` prefixed logs work |
+| Data timezone | ✅ **UTC** (`tz=UTC`). Proof: weekly open bar = Sun 22:00 UTC before 10 Mar 2024 (9×) and 21:00 UTC after (16×), i.e. 17:00 New York both times; busiest hours 12–15 UTC | `DATA_UTC_OFFSET_HOURS = 0` |
+| Bar timestamp | ✅ **bar CLOSE time minus 1 ms** (bar 22:00–23:00 is stamped 22:59:59.999) | bar start = stamp rounded up to the hour − 1 bar; `BAR_TIME_IS_OPEN = False`. Session/time filters must use the bar's **start** |
+| Price side | ✅ `data_side=bid`: candles are BID prices | longs are entered and shorts exited at the ask in reality → spread cost not in Studio backtests |
+| Costs in Studio backtest | ✅ commission **0**, no spread (buys fill at bid), no slippage, no swap | **Studio ROI is cost-free and optimistic.** Use Studio only for parity of trade logic; costs live in the local harness |
+| Fills | ✅ market orders fill at the **next bar's open**; limit fills at the limit price | same as local Backtrader → parity possible |
+| Weekend / small gaps | ⚠️ last Friday bar is stamped **23:59 (bar 23:00–24:00 UTC)** every week, although FX closes 21:00/22:00 UTC; plus 26 gaps of 3–4 h inside weeks | ❓ probe v3 prints those bars and gaps. Until then: no entries after Fri 17:00 UTC, flat by 20:00 UTC (rule already in the brief) |
+| `size` meaning | ✅ **LOTS.** size 0.01 → exec_value 1097.54 = 0.01 × 100,000 × 1.09754; P&L 13.3 pips × 0.01 lot = $1.33 | risk sizing in lots, `lot_size` 100,000 |
+| Lot step / min / max | ✅ lot_step 0.01 (min 0.01), **max 50 lots per order**, tick 0.00001 | round lots DOWN to 0.01; cap at 50 |
+| Instrument info in code | ✅ feed has `lot_size, lot_step, tick_size, instrument, instrument_id, trade_session`; comminfo `p.lot_size, p.lot_step, p.tick_size, p.leverage, p.currency_conversion_feed`, `get_exposure_per_lot()` | read from `broker.getcommissioninfo(data).p` with CONFIG fallback (probe v3 checks direct reads) |
+| Leverage / margin | ✅ comminfo leverage **50** (funded 1:50): margin = notional / 50 (0.01 lot EURUSD → $21.95). The Studio "margin" field (25000) = starting cash **and** max total margin | margin check < 50% of equity, computed as Σ notional/50 |
+| `getvalue()` | ✅ **equity incl. open P&L** (d value / d(size·price) = 100,000) | daily guard, floor, Goat Guard use `getvalue()` |
+| `getcash()` | ✅ **balance minus margin in use** (drops by $21.95 on a 0.01-lot open), so NOT the balance | balance = start + Σ closed `trade.pnlcomm`, tracked by the bot |
+| P&L currency | ✅ EURUSD: USD. ❓ USDJPY / crosses: converted through `currency_conversion_feed`? (probe v3) | pip value per pair from probe v3 |
+| Order types | ✅ Market, Limit, Stop. ❌ **StopTrail rejected** ("Only Market, Limit, Stop orders are supported") | chandelier trail done in `next()`: cancel + replace the stop each bar |
+| Prices not on tick grid | ✅ auto-rounded with a WARNING | bot rounds prices to `tick_size` itself |
+| cancel() | ✅ works | |
+| buy_bracket / sell_bracket | ✅ work: 3 orders, stop leg filled, TP leg auto-cancelled (OCO) | brackets usable for entry + stop + TP |
+| close() and a separate stop | ✅ **stop stays alive after close()** (orphan) | bot always cancels its own stop/TP orders when it closes |
+| `broker.get_orders_open()` | ✅ works | startup cleanup, orphan checks |
+| Opposite order | ✅ nets to 0 in backtest. Live broker has `get_available_opposite_position_sizes` → **live may open a hedge** | never send an opposite-side entry; exits only via close() / bracket legs; assert no position before entry |
+| Indicators | ✅ EMA, SMA, ATR, ADX, DMI, BollingerBands, Highest, Lowest, RSI, MACDHisto, CrossOver, Stochastic. `MACD` has **no** `.histo` | use built-ins; note warm-up crash pitfall below |
+| Data feeds | ✅ 1 feed; `resampledata` exists on cerebro but the strategy can't add feeds | H4 logic: run Studio at 4H resolution, or build H4 bars from H1 inside the bot |
+| `add_timer` | ✅ available | |
+| Warm-up | ✅ first `next()` at bar 199 (EMA200); `num_prefill_candles` param exists on the feed | live history preload ❓ (demo test) |
+| Default sizer | log says `TLLotSizer`; `getsizer()` says FixedSize(1) | bot always passes `size=` explicitly |
+| Log clock | Studio's own `[STRATEGY]` lines are in your **PC's local time (−08:00)**; PROBE lines are UTC | read bot logs by the UTC stamp |
 
 ## 3. Local Backtrader pitfalls already found
 
@@ -101,13 +108,12 @@ Do **not** disable the code checks. We stay inside whatever Studio allows.
 ## 4. Open questions for the user / GFT / TradeLocker
 See `GFT_RULES.md` §Open questions.
 
-## 5. Assumptions the PDB bot makes until the probe confirms them
-| Assumption | CONFIG key | If the probe says otherwise |
-|---|---|---|
-| Bar timestamps are UTC | `DATA_UTC_OFFSET_HOURS=0` | set the offset |
-| Bar stamped with its open time | `BAR_TIME_IS_OPEN=True` | set False |
-| `buy_bracket(..., limitexec=None)` works | `USE_BRACKET=True` | set False (stop placed after fill) |
-| `size` = lots, 1 lot = CONTRACT_SIZE coins | `CONTRACT_SIZE` | fix per instrument |
-| `getvalue()` = account equity incl. open P&L | PropGuard daily/floor guards | rebuild equity from cash + positions |
-| Backtrader notifies with order copies (local fact) | compare orders by `.ref` | already handled |
-| History is available at launch | `WARMUP_DAYS=30` | add seed values to CONFIG |
+## 5. Settled by the probe (were assumptions for the crypto bots)
+| Item | Value |
+|---|---|
+| `DATA_UTC_OFFSET_HOURS` | 0 (UTC) |
+| `BAR_TIME_IS_OPEN` | False: stamp = bar close − 1 ms |
+| `USE_BRACKET` | True (works; OCO) |
+| size | lots, 100,000 units, step 0.01, max 50 |
+| equity | `getvalue()`; balance tracked from closed trades |
+| Still open | Friday 23:00 bar and 3–4 h gaps; P&L conversion for USDJPY/crosses; live warm-up history; live hedge vs netting |
