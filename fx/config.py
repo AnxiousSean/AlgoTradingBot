@@ -14,8 +14,16 @@ CONVERSION_ONLY = ["USDCAD"]
 ALL_PAIRS = TRADE_PAIRS + CONVERSION_ONLY
 
 PIP = {"EURUSD": 0.0001, "GBPUSD": 0.0001, "USDJPY": 0.01, "AUDUSD": 0.0001,
-       "EURGBP": 0.0001, "AUDCAD": 0.0001, "USDCAD": 0.0001}
+       "EURGBP": 0.0001, "AUDCAD": 0.0001, "USDCAD": 0.0001,
+       "XAUUSD": 0.01}    # gold: "pip" = 1 cent per ounce
 LOT_SIZE = 100_000        # units per lot (Studio probe: lot_size 100000)
+CONTRACT = {"XAUUSD": 100}   # units per lot where not LOT_SIZE (gold: 100 oz, standard; check TradeLocker info)
+
+
+def contract(pair):
+    return CONTRACT.get(pair, LOT_SIZE)
+
+
 LOT_STEP = 0.01
 MAX_LOTS = 50.0
 LEVERAGE = 50.0           # GFT funded FX 1:50 (Studio probe: comminfo leverage 50)
@@ -29,6 +37,7 @@ QUOTE_TO_USD = {
     "EURUSD": None, "GBPUSD": None, "AUDUSD": None,
     "USDJPY": ("USDJPY", True), "USDCAD": ("USDCAD", True),
     "EURGBP": ("GBPUSD", False), "AUDCAD": ("USDCAD", True),
+    "XAUUSD": None,
 }
 
 FIRST_YEAR = 2016                 # 2016 = indicator warm-up only

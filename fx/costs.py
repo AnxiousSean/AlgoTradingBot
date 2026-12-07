@@ -16,6 +16,7 @@ import datetime as dt
 BASE_SPREAD_PIPS = {
     "EURUSD": 0.4, "GBPUSD": 0.8, "USDJPY": 0.5, "AUDUSD": 0.5,
     "EURGBP": 0.8, "AUDCAD": 1.2, "USDCAD": 0.8,
+    "XAUUSD": 25.0,   # gold: 25 cents per oz (typical retail/prop raw spread is 15-40c; check the GFT feed)
 }
 ASIA_MULT = 1.5             # 23:00-07:00 UTC
 ROLLOVER_MULT = 6.0         # 20:45-23:00 UTC (spreads blow out around the 17:00 NY rollover)
@@ -24,6 +25,7 @@ SLIPPAGE_PIPS = 0.3         # per fill (market, stop AND limit: conservative)
 SWAP_USD_PER_LOT_NIGHT = {  # charged for each 17:00 NY rollover held, x3 on Wednesday. Always a cost.
     "EURUSD": 7.0, "GBPUSD": 7.0, "USDJPY": 7.0, "AUDUSD": 5.0,
     "EURGBP": 6.0, "AUDCAD": 5.0, "USDCAD": 6.0,
+    "XAUUSD": 30.0,   # gold swaps are large (long ~ -$30-60 per lot per night); placeholder
 }
 
 

@@ -64,17 +64,17 @@ class FXCommInfo(bt.CommInfoBase):
         return self.p.conv.at(self.p.clock())
 
     def get_margin(self, price):
-        return price * C.LOT_SIZE * self._f() / C.LEVERAGE
+        return price * C.contract(self.p.pair) * self._f() / C.LEVERAGE
 
     def profitandloss(self, size, price, newprice):
-        return size * (newprice - price) * C.LOT_SIZE * self._f()
+        return size * (newprice - price) * C.contract(self.p.pair) * self._f()
 
     def cashadjust(self, size, price, newprice):
         return self.profitandloss(size, price, newprice)
 
     def _getcommission(self, size, price, pseudoexec):
         k = self.p.costs
-        slip_usd = k.slippage_pips * C.PIP[self.p.pair] * C.LOT_SIZE * self._f()
+        slip_usd = k.slippage_pips * C.PIP[self.p.pair] * C.contract(self.p.pair) * self._f()
         return abs(size) * (k.commission + slip_usd)
 
 
