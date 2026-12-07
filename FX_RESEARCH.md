@@ -87,3 +87,56 @@ at an H1 stop of 1.5 ATR. **Any strategy must clear that before it has an edge.*
 2. Commission per side vs round trip.
 3. How Studio aligns H4 candles (UTC 00/04/08… assumed); matters only for candidate B.
 4. Swap is not yet attributed to individual trades (R excludes it); Phase 2 adds per-trade swap.
+
+## Phase 2: strategy candidates (2026-12-07), in-sample 2017–2022 only
+
+**Setup.** `fx/strategies.py` (four candidates on a shared `GuardedStrategy`), `fx/propguard.py` (risk module,
+8 tests in `tests/test_propguard.py`), runner `fx/phase2.py`, results in `reports/fx/phase2/`. Each run is one pair on
+its own $25k account, 0.5% risk, default costs, full PropGuard **except the two permanent halts** (−6% drawdown,
+floor): those would switch a losing strategy off for most of a year and hide whether it has an edge. Phase 3 applies them.
+Out-of-sample data was not touched.
+
+Harness changes: bracket stop/target legs are active on the entry bar (Backtrader activates them one bar late, which
+hid stops hit inside the entry bar); swap is now attributed to each trade and included in R.
+
+### Control D (London breakout) — must lose
+| Costs | Trades | PF | Avg R (s.e.) |
+|---|---|---|---|
+| default | 8,286 | 0.82 | −0.105 (0.013) |
+| zero | 8,203 | 1.00 | +0.004 (0.013) |
+
+Loses on every pair and in every year after costs, ~0R before costs. **No sign of a harness bug.**
+
+### Baselines (parameters from the brief)
+| Cand. | Trades | PF | Avg R |
+|---|---|---|---|
+| A trend pullback H1, 6 pairs | 3,638 | 0.78 | −0.075 |
+| B Donchian H4, 6 pairs | 1,393 | 0.76 | −0.122 |
+| B, holding over weekends (info only) | 1,031 | 0.68 | −0.200 |
+| C quiet-session MR M15, EURGBP+AUDCAD | ~2,400 | 0.33 | −0.59 |
+
+C fix: "stop 1×ATR beyond the band" put the stop on the wrong side of the entry when the close was already more than
+1 ATR outside the band. The stop is now measured from the band or the close, whichever is further out.
+
+### In-sample grids (≤ 4 parameters, choice = neighbour-smoothed plateau)
+| Cand. | Grid | Best plateau | Trades | PF | Avg R | Positive pairs / years |
+|---|---|---|---|---|---|---|
+| A | adx_min 15/20/25, pb_atr .3/.5/.8, chand_atr 2/2.5/3.5, time_bars 24/48/96 (81) | 25, 0.5, 2.0, 96 | 2,355 | 0.82 | −0.057 | 0/6, 1/6 |
+| B | entry_n 20/40/55/80, exit_n 10/20/30, stop_atr 1.5/2/3 (36) | 20, 10, 3.0 | 2,410 | 0.81 | −0.064 | 1/6, 1/6 |
+| C | bb_dev 2/2.2/2.5, adx_max 15/20/25, stop_atr 1/2/3 (27) | 2.5, 15, 3.0 | 505 | 0.52 | −0.134 | 0/2, 0/6 |
+
+**Not one of 144 settings is profitable in-sample after costs.**
+
+### Where the edge goes (best setting of each, in-sample)
+| Cand. | Zero cost | Commission per round trip ($2.50/side) | + no slippage | Default |
+|---|---|---|---|---|
+| A | +0.010R (PF 1.01) | −0.046R | −0.034R | −0.057R |
+| B | −0.015R (PF 0.97) | | | −0.064R |
+| C | **+0.100R (PF 1.55, ~4 s.e.)** | −0.097R | −0.051R | −0.134R |
+
+A and B have no edge even before costs. C has a real but small raw edge (quiet-hours reversion), but its
+typical stop is a few pips and a quiet-hours round trip costs about as much as it earns, so it loses even with optimistic costs.
+
+### Verdict
+**No candidate goes to Phase 3.** The bar (out-of-sample PF ≥ 1.25) is far above anything seen even in-sample, so
+running the out-of-sample test would only spend it. Per the brief, the bar is not lowered.
